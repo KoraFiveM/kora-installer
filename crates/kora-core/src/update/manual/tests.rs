@@ -105,7 +105,7 @@ fn dev_env() -> Env {
 }
 
 fn opts(restart: RestartPolicy, skip: &[&str]) -> ApplyOpts {
-    ApplyOpts { restart, skip: skip.iter().map(|s| s.to_string()).collect(), targets: None }
+    ApplyOpts { restart, skip: skip.iter().map(|s| s.to_string()).collect(), targets: None, force: false }
 }
 
 fn run(env: &Env, scope: Scope, o: ApplyOpts, h: &Health, players: Option<u32>, now: u64) -> (UpdateReport, Vec<UpdateEvent>) {
@@ -209,6 +209,67 @@ fn dirty_and_diverged_are_skipped_never_merged() {
     assert_eq!(exit_code(&r), 3);
     assert_eq!((0..2).map(|i| head(&env.path(i))).collect::<Vec<_>>(), old[..2]);
     assert_eq!(std::fs::read_to_string(env.path(1).join("a")).unwrap(), "my edit");
+}
+
+fn force(restart: RestartPolicy) -> ApplyOpts {
+    ApplyOpts { force: true, ..opts(restart, &[]) }
+}
+
+fn stashes(p: &Path) -> Vec<String> {
+    sh(p, &["stash", "list"]).lines().map(str::to_string).collect()
+}
+
+#[test]
+fn force_update_stashes_changes_of_your_own_then_updates() {
+    let env = dev_env();
+    std::fs::write(env.path(1).join("a"), "my edit").unwrap();
+    std::fs::write(env.path(1).join("notes.txt"), "mine").unwrap();
+    // Dirty AND diverged: a stash would not let it fast-forward, so it is left exactly as it is.
+    commit(&env.path(0), "local", "my own commit");
+    std::fs::write(env.path(0).join("a"), "chat edit").unwrap();
+    let chat_head = head(&env.path(0));
+
+    let p = preview_with(&env.sf, Scope::All, &GitCli::default(), None).unwrap();
+    assert!(forceable(&p.resources[1]));
+    assert!(planned_targets_with(&p, true).contains_key("kora-hud"));
+    assert!(!planned_targets(&p).contains_key("kora-hud"), "never without force");
+
+    let (r, ev) = run(&env, Scope::All, force(RestartPolicy::None), &Health::ok(), Some(0), 30);
+    let ids: Vec<&str> = r.updated.iter().map(|u| u.id.as_str()).collect();
+    assert!(ids.contains(&"kora-hud"), "{r:?}");
+    assert_eq!(head(&env.path(1)), head(&env.up(1)));
+    assert_eq!(std::fs::read_to_string(env.path(1).join("a")).unwrap(), "2");
+    assert!(!env.path(1).join("notes.txt").exists(), "untracked files are put aside too");
+    let list = stashes(&env.path(1));
+    assert_eq!(list.len(), 1);
+    assert!(list[0].contains("kora force update"), "{list:?}");
+    assert!(sh(&env.path(1), &["stash", "show", "-p", "--include-untracked", "stash@{0}"]).contains("my edit"));
+    assert!(r.notes.iter().any(|n| n.starts_with("kora-hud:") && n.contains("git stash pop")), "{:?}", r.notes);
+    assert!(ev.iter().any(|e| matches!(e, UpdateEvent::Resource { id, state } if id == "kora-hud" && state.contains("aside"))));
+
+    assert_eq!(head(&env.path(0)), chat_head);
+    assert_eq!(std::fs::read_to_string(env.path(0).join("a")).unwrap(), "chat edit");
+    assert!(stashes(&env.path(0)).is_empty());
+    assert!(r.skipped.iter().any(|(id, _)| id == "kora-chat"));
+}
+
+#[test]
+fn force_update_leaves_changes_alone_when_nothing_would_move() {
+    let env = dev_env();
+    // Nothing to pull: no reason to touch the changes.
+    sh(&env.path(1), &["fetch", "-q", "upstream"]);
+    sh(&env.path(1), &["merge", "-q", "--ff-only", "upstream/dev"]);
+    std::fs::write(env.path(1).join("a"), "my edit").unwrap();
+    // Needs a restart but players are online: deferred, so not stashed either.
+    std::fs::write(env.path(2).join("a"), "core edit").unwrap();
+    let (r, _) = run(&env, Scope::All, force(RestartPolicy::WhenQuiet), &Health::ok(), Some(3), 31);
+    for i in [1, 2] {
+        assert!(stashes(&env.path(i)).is_empty(), "{}", RES[i].0);
+    }
+    assert_eq!(std::fs::read_to_string(env.path(1).join("a")).unwrap(), "my edit");
+    assert_eq!(std::fs::read_to_string(env.path(2).join("a")).unwrap(), "core edit");
+    assert!(!r.updated.iter().any(|u| u.id == "kora-core"));
+    assert!(r.notes.iter().all(|n| !n.contains("git stash")), "{:?}", r.notes);
 }
 
 #[test]

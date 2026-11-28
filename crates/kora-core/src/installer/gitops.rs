@@ -94,6 +94,23 @@ impl<R: CommandRunner> GitOps for GitCli<R> {
     fn is_dirty(&self, repo: &Path) -> GitResult<bool> {
         Ok(!self.git(repo, &["status", "--porcelain"])?.stdout.trim().is_empty())
     }
+    fn stash(&self, repo: &Path, message: &str) -> GitResult<()> {
+        let args = ["stash", "push", "--include-untracked", "-m", message];
+        match self.git(repo, &args) {
+            Ok(_) => {}
+            // A stash is a commit: on a machine where git has no name or email set, Kora signs it itself.
+            Err(UpdateError::Git(e)) if e.contains("tell me who you are") || e.contains("unable to auto-detect email") => {
+                let mut with_id = vec!["-c", "user.name=Kora", "-c", "user.email=kora@localhost"];
+                with_id.extend_from_slice(&args);
+                self.git(repo, &with_id)?;
+            }
+            Err(e) => return Err(e),
+        }
+        if self.is_dirty(repo)? {
+            return Err(UpdateError::Git("some changes could not be put aside (git stash left files behind)".into()));
+        }
+        Ok(())
+    }
     fn is_diverged(&self, repo: &Path, upstream: &str) -> GitResult<bool> {
         Ok(self.count(repo, &format!("{upstream}..HEAD"))? > 0)
     }

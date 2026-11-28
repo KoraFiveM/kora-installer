@@ -112,17 +112,32 @@ pub struct ApplyOpts {
     /// resources are updated, and exactly to these commits, even if upstream has moved on since.
     #[serde(default)]
     pub targets: Option<BTreeMap<String, String>>,
+    /// Force update: a resource with uncommitted changes of your own that has something new to pull gets those
+    /// changes put aside with `git stash` (nothing is thrown away), then is updated like any other. Resources with
+    /// commits of their own (diverged) are still left alone.
+    #[serde(default)]
+    pub force: bool,
 }
 
 impl ApplyOpts {
     pub fn new(restart: RestartPolicy) -> Self {
-        ApplyOpts { restart, skip: Vec::new(), targets: None }
+        ApplyOpts { restart, skip: Vec::new(), targets: None, force: false }
     }
 }
 
 /// The planned targets of a preview: every resource that is ready to update, with the commit it moves to.
 pub fn planned_targets(p: &UpdatePreview) -> BTreeMap<String, String> {
-    p.resources.iter().filter(|c| c.status == ChangeStatus::Clean).map(|c| (c.id.clone(), c.to.clone())).collect()
+    planned_targets_with(p, false)
+}
+
+/// [`planned_targets`]; with `force`, also the resources skipped only for uncommitted changes that have something to pull.
+pub fn planned_targets_with(p: &UpdatePreview, force: bool) -> BTreeMap<String, String> {
+    p.resources.iter().filter(|c| c.status == ChangeStatus::Clean || (force && forceable(c))).map(|c| (c.id.clone(), c.to.clone())).collect()
+}
+
+/// A preview line a force update would update: uncommitted changes in the way of something new.
+pub fn forceable(c: &ResourceChange) -> bool {
+    c.status == ChangeStatus::Dirty && c.behind > 0
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -259,6 +274,9 @@ impl GitOps for PinnedGit<'_> {
     }
     fn is_dirty(&self, repo: &Path) -> GitResult<bool> {
         self.0.is_dirty(repo)
+    }
+    fn stash(&self, repo: &Path, message: &str) -> GitResult<()> {
+        self.0.stash(repo, message)
     }
     fn current_branch(&self, repo: &Path) -> GitResult<Option<String>> {
         self.0.current_branch(repo)
@@ -707,19 +725,21 @@ pub fn apply_with_hints(
         Vec::new()
     };
     let (skip, slugs) = hint_skips(g, hints.as_deref(), &sel.targets);
-    let (the_plan, fetched) = plan_fetch(g, &sel.targets, FetchMode::AllowRecent, &skip);
+    let (mut the_plan, fetched) = plan_fetch(g, &sel.targets, FetchMode::AllowRecent, &skip);
     record_hints(hints, &sel.targets, &slugs, &fetched, &skip);
-    let the_plan = finish_plan(g, &sel, the_plan);
+    let forced = if opts.force { force_dirty(g, &mut the_plan) } else { Vec::new() };
+    let mut the_plan = finish_plan(g, &sel, the_plan);
     let restart = match opts.restart {
         RestartPolicy::WhenQuiet => decide_restart(players(), 0, &QuietConfig { window: None, max_players: 0 }),
         _ => RestartDecision::Proceed,
     };
-    let will_apply: Vec<&str> = the_plan.pending().filter(|i| i.action == Action::FastForward || restart == RestartDecision::Proceed).map(|i| i.target.id.as_str()).collect();
-
-    let pending_release = new_release(&the_plan.items.iter().map(|i| change_of(g, i)).collect::<Vec<_>>(), &sel.versions);
     let snaps = snapshot_dir(server);
     let id = super::new_snapshot_id(&snaps, now);
     let file = snaps.join(format!("{id}.json"));
+    let stashed = stash_forced(g, &mut the_plan, &forced, &restart, &id, sink);
+    let will_apply: Vec<&str> = the_plan.pending().filter(|i| i.action == Action::FastForward || restart == RestartDecision::Proceed).map(|i| i.target.id.as_str()).collect();
+
+    let pending_release = new_release(&the_plan.items.iter().map(|i| change_of(g, i)).collect::<Vec<_>>(), &sel.versions);
     let ph = PolicyHealth { inner: health, policy: opts.restart };
     let run = RunOptions { server: &server.name, snapshot_file: &file, now_unix: now, restart };
     // Streamed from inside the engine, so a front end sees each resource as it happens.
@@ -742,6 +762,7 @@ pub fn apply_with_hints(
     let changed: Vec<String> = report.updated.iter().map(|u| u.id.clone()).collect();
     crate::resourcestate::mark_changed(&server.dir, &changed, "updated");
     report.notes = selection_notes(&sel, catalog_note);
+    report.notes.extend(stashed.iter().map(|(rid, path)| stash_note(rid, path, &id)));
     if server.versions() == Versions::Released && !report.updated.is_empty() {
         let moved: Vec<(String, String)> = report.updated.iter().map(|u| (u.id.clone(), u.to.clone())).collect();
         if let Err(m) = record_commits(server, &moved) {
@@ -782,6 +803,63 @@ pub fn apply_with_hints(
     status::record(&server.dir, &st);
     sink(UpdateEvent::Done);
     Ok(report)
+}
+
+/// Force update, first half (nothing is touched yet): every resource skipped only for uncommitted changes that has
+/// something to pull and no commits of its own is planned like a clean one. Returns their ids.
+fn force_dirty(g: &dyn GitOps, plan: &mut UpdatePlan) -> Vec<String> {
+    let mut forced = Vec::new();
+    for item in &mut plan.items {
+        if item.action != Action::Skipped(SkipReason::Dirty) || item.behind == 0 {
+            continue;
+        }
+        let t = &item.target;
+        item.action = match g.is_diverged(&t.path, &t.upstream_ref) {
+            // Stashing would not help: it still could not fast-forward. Left exactly as it is.
+            Ok(true) => continue,
+            Ok(false) if t.class.needs_restart() => Action::NeedsRestart,
+            Ok(false) => Action::FastForward,
+            Err(e) => Action::Skipped(SkipReason::Error(e.to_string())),
+        };
+        if matches!(item.action, Action::FastForward | Action::NeedsRestart) {
+            forced.push(t.id.clone());
+        }
+    }
+    forced
+}
+
+/// Force update, second half: stash the changes of each forced resource that is really about to move (still pending
+/// after the plan checks, and not waiting for a quiet server). A stash that fails leaves that resource alone.
+/// Returns `(id, folder)` of each resource whose changes were put aside.
+fn stash_forced(g: &dyn GitOps, plan: &mut UpdatePlan, forced: &[String], restart: &RestartDecision, snapshot: &str, sink: &mut dyn FnMut(UpdateEvent)) -> Vec<(String, std::path::PathBuf)> {
+    let mut stashed = Vec::new();
+    for item in &mut plan.items {
+        if !forced.contains(&item.target.id) {
+            continue;
+        }
+        let moves = item.action == Action::FastForward || (item.action == Action::NeedsRestart && *restart == RestartDecision::Proceed);
+        if !moves {
+            // Deferred or refused by the plan checks: back to what it really is, untouched.
+            if item.action == Action::NeedsRestart {
+                item.action = Action::Skipped(SkipReason::Dirty);
+            }
+            continue;
+        }
+        let id = item.target.id.clone();
+        sink(UpdateEvent::Resource { id: id.clone(), state: "putting your changes aside (git stash)".into() });
+        match g.stash(&item.target.path, &format!("kora force update {snapshot}: changes put aside before updating {id}")) {
+            Ok(()) => stashed.push((id, item.target.path.clone())),
+            Err(e) => {
+                let why = e.to_string();
+                item.action = Action::Skipped(SkipReason::Error(format!("could not put your changes aside, so it was not updated: {}", why.trim_start_matches("git error: "))));
+            }
+        }
+    }
+    stashed
+}
+
+fn stash_note(id: &str, path: &Path, snapshot: &str) -> String {
+    format!("{id}: your uncommitted changes were put aside before updating (git stash, \"kora force update {snapshot}\"); to get them back run `git stash pop` in {}", path.display())
 }
 
 /// Status after a run: what is still waiting, what needs a person, and the release to announce while something is left.

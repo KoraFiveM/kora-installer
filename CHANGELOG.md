@@ -5,6 +5,9 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Force update.** `kora update <server> --all --force` (or `--resource <id> --force`) no longer skips a resource only because it has uncommitted changes of your own: when it has something new to pull, those changes (untracked files too) are put aside with `git stash` and the resource is updated. Nothing is thrown away. The report says where each stash is, and `git stash pop` in that folder brings the changes back. A resource with commits of its own (diverged), one with nothing to pull, or one waiting for a quiet server is still left exactly as it is. The update API takes `force: true` as well.
+
 ## [0.8.4] - 2026-11-20
 
 The install wizard now makes sure a Cfx.re licence key and a GitHub sign-in are set up first.
