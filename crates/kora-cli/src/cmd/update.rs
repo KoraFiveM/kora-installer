@@ -47,8 +47,9 @@ pub(crate) struct UpdateArgs {
     /// List saved snapshots.
     #[arg(long, conflicts_with_all = ["resource", "all"])]
     list_snapshots: bool,
-    /// With --rollback: roll back even resources with uncommitted changes of your own (they are thrown away).
-    #[arg(long, requires = "rollback")]
+    /// Force update: resources with uncommitted changes of your own get them put aside with `git stash`, then are
+    /// updated (get them back with `git stash pop`). With --rollback: roll back even those resources (changes are thrown away).
+    #[arg(long, conflicts_with_all = ["preview", "list_snapshots"])]
     pub(crate) force: bool,
 }
 
@@ -124,7 +125,13 @@ pub(crate) fn update(a: UpdateArgs) -> i32 {
     if a.preview {
         return 0;
     }
-    if !pre.resources.iter().any(|c| c.status == m::ChangeStatus::Clean) {
+    let forced: Vec<&str> = if a.force { pre.resources.iter().filter(|c| m::forceable(c)).map(|c| c.id.as_str()).collect() } else { Vec::new() };
+    if !forced.is_empty() {
+        println!("Force update: the uncommitted changes in {} will be put aside with `git stash` first (nothing is thrown away).", forced.join(", "));
+    } else if pre.resources.iter().any(m::forceable) {
+        println!("Add --force to put those changes aside with `git stash` and update anyway.");
+    }
+    if forced.is_empty() && !pre.resources.iter().any(|c| c.status == m::ChangeStatus::Clean) {
         return if pre.resources.iter().any(|c| matches!(c.status, m::ChangeStatus::Dirty | m::ChangeStatus::Diverged)) { 3 } else { 0 };
     }
     if !a.yes {
@@ -145,7 +152,7 @@ pub(crate) fn update(a: UpdateArgs) -> i32 {
     };
     let mut snapshot = None;
     // Exactly what was just shown, even if something new was published while you read it.
-    let opts = m::ApplyOpts { targets: Some(m::planned_targets(&pre)), ..m::ApplyOpts::new(restart) };
+    let opts = m::ApplyOpts { targets: Some(m::planned_targets_with(&pre, a.force)), force: a.force, ..m::ApplyOpts::new(restart) };
     let res = m::apply(&server, scope, opts, &mut |e| match e {
         m::UpdateEvent::Snapshot(id) => {
             println!("Saved snapshot {id}.");
@@ -153,6 +160,9 @@ pub(crate) fn update(a: UpdateArgs) -> i32 {
         }
         m::UpdateEvent::Resource { id, state } if state == "updating" => {
             println!("Updating {id}...")
+        }
+        m::UpdateEvent::Resource { id, state } if state.starts_with("putting your changes aside") => {
+            println!("{id}: putting your changes aside (git stash)...")
         }
         m::UpdateEvent::Health(h) => println!("{h}."),
         m::UpdateEvent::Progress(p) => println!("{p}..."),
@@ -198,6 +208,8 @@ mod tests {
         assert_eq!(parse_update(&["main", "--rollback", "123"]).unwrap().rollback.as_deref(), Some("123"));
         assert!(parse_update(&["main", "--list-snapshots"]).unwrap().list_snapshots);
         assert!(parse_update(&["--auto", "/srv/main"]).unwrap().auto);
+        assert!(parse_update(&["main", "--all", "--force", "--yes"]).unwrap().force);
+        assert!(parse_update(&["main", "--rollback", "1", "--force"]).unwrap().force);
     }
 
     #[test]
@@ -208,6 +220,8 @@ mod tests {
             &["main", "--rollback", "1", "--all"],
             &["main", "--preview", "--rollback", "1"],
             &["main", "--restart", "sometimes"],
+            &["main", "--all", "--preview", "--force"],
+            &["main", "--auto", "--force"],
             &["--all"],
         ] {
             assert!(parse_update(bad).is_err(), "{bad:?}");

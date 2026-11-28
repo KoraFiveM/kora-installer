@@ -67,6 +67,11 @@ pub trait GitOps {
     fn reset_to(&self, repo: &Path, commit: &str) -> GitResult<()>;
     /// Uncommitted changes (tracked or untracked non-ignored).
     fn is_dirty(&self, repo: &Path) -> GitResult<bool>;
+    /// Put every uncommitted change (untracked files too) aside with `git stash`, labelled `message`, so the
+    /// checkout is clean and can be updated. Nothing is thrown away: `git stash pop` brings it back. Default: unsupported.
+    fn stash(&self, _repo: &Path, _message: &str) -> GitResult<()> {
+        Err(UpdateError::Git("putting changes aside is not supported here".into()))
+    }
     /// True when HEAD has commits that are not in `upstream`.
     fn is_diverged(&self, repo: &Path, upstream: &str) -> GitResult<bool>;
     /// Commits in `upstream` that are not in HEAD.

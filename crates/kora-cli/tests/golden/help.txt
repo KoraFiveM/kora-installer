@@ -899,7 +899,7 @@ Options:
           List saved snapshots
 
       --force
-          With --rollback: roll back even resources with uncommitted changes of your own (they are thrown away)
+          Force update: resources with uncommitted changes of your own get them put aside with `git stash`, then are updated (get them back with `git stash pop`). With --rollback: roll back even those resources (changes are thrown away)
 
       --no-elevate
           Do not ask Windows/sudo for administrator permission (for developers and CI)
