@@ -154,6 +154,9 @@ pub struct CatalogResource {
     pub latest: Option<String>,
     pub versions: Vec<CatalogRelease>,
     pub depends_on: Vec<String>,
+    /// Ids that cannot be installed together with this one (picking one of a pair is refused).
+    #[serde(default)]
+    pub conflicts_with: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub creator: Option<String>,

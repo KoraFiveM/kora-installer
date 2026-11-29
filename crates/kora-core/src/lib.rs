@@ -31,6 +31,7 @@ pub mod privsvc;
 pub mod problem;
 pub mod profile;
 pub mod reach;
+pub mod recipe;
 pub mod resourcestate;
 pub mod self_update;
 pub mod service;

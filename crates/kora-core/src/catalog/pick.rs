@@ -79,6 +79,8 @@ pub enum PickError {
     Installed(String),
     #[error("'{id}' is needed by {}", .by.join(", "))]
     Needed { id: String, by: Vec<String> },
+    #[error("'{id}' cannot be installed together with {}: untick one of them", .with.join(", "))]
+    Conflicts { id: String, with: Vec<String> },
 }
 
 /// Selection state over a catalog. `installed` ids count as satisfied dependencies and cannot be picked.
@@ -104,6 +106,10 @@ impl<'a> Picker<'a> {
         for id in ids {
             p.check_pickable(id)?;
             if !p.is_installed(id) {
+                let with = p.conflicts_with_selection(id);
+                if !with.is_empty() {
+                    return Err(PickError::Conflicts { id: id.clone(), with });
+                }
                 p.picked.insert(normalize_id(id));
             }
         }
@@ -160,15 +166,30 @@ impl<'a> Picker<'a> {
         if self.picked.remove(&n) {
             Ok(false)
         } else {
+            let with = self.conflicts_with_selection(&n);
+            if !with.is_empty() {
+                return Err(PickError::Conflicts { id: id.to_string(), with });
+            }
             self.picked.insert(n);
             Ok(true)
         }
     }
 
+    /// What is selected, needed or installed already that `id` (with what it needs) cannot be installed next to.
+    fn conflicts_with_selection(&self, id: &str) -> Vec<String> {
+        let mut all: HashSet<String> = self.cat.with_dependencies(self.picked.iter().cloned());
+        all.extend(self.installed.iter().cloned());
+        let before = self.cat.conflicts_among(&all);
+        all.extend(self.cat.with_dependencies([id.to_string()]));
+        let mut with: Vec<String> = self.cat.conflicts_among(&all).into_iter().filter(|p| !before.contains(p)).map(|(a, b)| if normalize_id(&a) == normalize_id(id) { b } else { a }).collect();
+        with.dedup();
+        with
+    }
+
     /// Select everything in `ids` (skips internal, not-offered and installed ones).
     pub fn select_all<'i>(&mut self, ids: impl IntoIterator<Item = &'i str>) {
         for id in ids {
-            if self.check_pickable(id).is_ok() && !self.is_installed(id) {
+            if self.check_pickable(id).is_ok() && !self.is_installed(id) && self.conflicts_with_selection(id).is_empty() {
                 self.picked.insert(normalize_id(id));
             }
         }
@@ -303,6 +324,39 @@ mod tests {
         assert_eq!(p.toggle("acme-one"), Ok(false));
         assert_eq!(p.toggle("bridge-x"), Ok(false));
         assert!(p.resolved().is_empty());
+    }
+
+    #[test]
+    fn conflicting_resources_are_refused_with_the_name_of_the_other() {
+        let rel = r#""latest":"1.0.0","versions":[{"version":"1.0.0","tag":"v1.0.0","commit":"0123456789012345678901234567890123456789"}]"#;
+        let r = |id: &str, extra: &str| format!(r#"{{"id":"{id}","repository":"https://github.com/o/{id}.git","path":"{id}","group":"other","kind":"optional","branch":"main",{rel}{extra}}}"#);
+        let json = format!(
+            r#"{{"schemaVersion":3,"resources":[{},{},{},{}]}}"#,
+            r("lib", ""),
+            r("shim", r#","dependsOn":["lib"],"conflictsWith":["real"]"#),
+            r("real", ""),
+            r("uses-shim", r#","dependsOn":["shim"]"#)
+        );
+        let c = Catalog::parse_validated(&json).unwrap();
+        let mut p = Picker::new(&c, [], false);
+        assert_eq!(p.toggle("shim"), Ok(true));
+        // The pair is refused from either side, and through something that needs one of them.
+        assert_eq!(p.toggle("real"), Err(PickError::Conflicts { id: "real".into(), with: vec!["shim".into()] }));
+        assert!(p.toggle("real").unwrap_err().to_string().contains("untick one"));
+        assert_eq!(p.toggle("shim"), Ok(false));
+        assert_eq!(p.toggle("real"), Ok(true));
+        assert!(matches!(p.toggle("uses-shim"), Err(PickError::Conflicts { .. })), "its dependency conflicts");
+        // Already installed counts, and ids given up front are checked too.
+        let p = Picker::new(&c, ["real".to_string()], false);
+        assert!(matches!(p.clone().toggle("shim"), Err(PickError::Conflicts { .. })));
+        assert!(Picker::with_ids(&c, [], false, &["shim".into(), "real".into()]).is_err());
+        let mut p = Picker::new(&c, [], false);
+        p.select_all(["shim", "real"]);
+        assert_eq!(p.picked_count(), 1, "the second of a conflicting pair is skipped");
+        // A selection by name (CLI, API) is refused too.
+        let sel = crate::installer::ResourceSelection::Only(vec!["shim".into(), "real".into()]);
+        let e = crate::installer::select_resources(&c, &sel, false).unwrap_err().to_string();
+        assert!(e.contains("'shim' and 'real' cannot be installed together"), "{e}");
     }
 
     #[test]

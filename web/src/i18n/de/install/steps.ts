@@ -49,6 +49,8 @@ const messages = {
   'install.steps.coreWhatDependsAlways': 'Der Kern und was er braucht werden immer installiert. Du wählst die Extras.',
   'install.steps.search': 'Suchen',
   'install.steps.countPicked': '{count} gewählt.',
+  'install.steps.conflictsWith': '{a} und {b} ersetzen sich gegenseitig und können nicht zusammen installiert werden. Entferne zuerst eines davon.',
+  'install.steps.neededByPick': 'Wird von einer deiner Auswahlen gebraucht und kommt deshalb mit.',
   'install.steps.whereShouldServerKeep': 'Wo soll der Server seine Daten ablegen?',
   'install.steps.databaseAdministratorLogin': 'Anmeldung des Datenbank-Administrators',
   'install.steps.automatic': 'Automatisch',

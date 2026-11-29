@@ -1,0 +1,81 @@
+$engine: 3
+$onesync: 'on'
+name: Kora Framework
+version: 1.0.0
+tasks:
+- action: download_github
+  src: https://github.com/KoraFiveM/txAdminRecipe
+  ref: main
+  dest: ./tmp/kora-recipe
+# @kora section: Framework
+# @kora id: kora-theme
+# @kora kind: core
+# @kora group: framework
+# @kora description: Design tokens for every Kora screen.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_theme
+  ref: main
+  dest: ./resources/[kora]/kora_theme
+
+# @kora id: kora-lib
+# @kora kind: core
+# @kora group: framework
+# @kora dependsOn: [kora-theme]
+# @kora description: Shared library for Kora resources.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_lib
+  ref: main
+  dest: ./resources/[kora]/kora_lib
+
+# @kora id: kora-core
+# @kora kind: default
+# @kora group: framework
+# @kora dependsOn: [kora-lib, kora-theme]
+# @kora description: The framework itself: players, jobs, items and money (colon: kept).
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_core.git
+  ref: main
+  dest: ./resources/[kora]/kora_core
+
+# @kora section: Maps
+# @kora id: bob74-ipl
+# @kora kind: default
+# @kora group: maps
+# @kora description: Interior and world map fixes (third party).
+- action: download_github
+  src: https://github.com/Bob74/bob74_ipl
+  ref: master
+  dest: ./resources/[default-maps]/bob74_ipl
+
+# @kora section: Optional
+# @kora id: ox-lib
+# @kora kind: optional
+# @kora group: compat
+# @kora conflictsWith: [kora-lib]
+# @kora description: ox_lib compatibility layer.
+# - action: download_github
+#   src: https://github.com/KoraFiveM/ox_lib
+#   ref: main
+#   dest: ./resources/[compat]/ox_lib
+
+# @kora id: kora-bridge
+# @kora kind: optional
+# @kora group: bridges
+# @kora requires: private
+# @kora description: Experimental Qbox and ESX bridge.
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_bridge
+#   ref: main
+#   dest: ./resources/[bridges]/kora_bridge
+
+# @kora id: kora-qa
+# @kora kind: dev
+# @kora group: tools
+# @kora description: QA helper for test servers.
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_qa
+#   ref: main
+#   dest: ./resources/[kora]/kora_qa
+# ---- finalise ----
+- action: remove_path
+  path: ./tmp
