@@ -127,6 +127,7 @@ export interface MessageParams {
   'install.installWizard.whichSavedLicenceKey': { license_key_name: string | number }
   'install.steps.belongJoinButMay': { join: string | number; reason: string | number }
   'install.steps.buildRecommendedOneCfx': { recommended: string | number }
+  'install.steps.conflictsWith': { a: string | number; b: string | number }
   'install.steps.countPicked': { count: string | number }
   'install.steps.foundUsernameIdentifierAccount': { username: string | number; identifier: string | number }
   'install.steps.keptFromEarlierAnswers': { identifier: string | number }

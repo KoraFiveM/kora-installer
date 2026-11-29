@@ -3,10 +3,10 @@ import type en from '../../en/core/catalog'
 
 // German (beta): machine-assisted, to be checked by a native speaker before release.
 const messages = {
-  'core.catalog.framework': 'Framework',
-  'core.catalog.gameplay': 'Gameplay',
+  'core.catalog.framework': 'Grundlage',
+  'core.catalog.gameplay': 'Spielinhalte',
   'core.catalog.maps': 'Karten',
-  'core.catalog.peds': 'Peds',
+  'core.catalog.peds': 'Spielfiguren',
   'core.catalog.tools': 'Werkzeuge',
   'core.catalog.standalone': 'Eigenständig',
   'core.catalog.compatibility': 'Kompatibilität',

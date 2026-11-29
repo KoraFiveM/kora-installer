@@ -17,7 +17,7 @@ What Kora installs now comes from the txAdmin recipe, every install problem is l
 
 ### Changed
 - **`kora install` needs your Cfx.re account**, like the panel: `--cfx-user <name>` or `--cfx-identifier fivem:<id>`. It becomes the txAdmin administrator.
-- **Cloning waits when GitHub says slow down.** A throttled clone (HTTP 429, or 403 with rate-limit wording) waits for the time GitHub gave in `Retry-After` (else 60 s, doubling to 15 min) and tries again, up to 5 times, saying "waiting N s" in the progress. A plain 403 (possibly a private repository) is retried once. Up to 4 resources are cloned at a time. Forks and fork syncs use the same schedule and also honour `Retry-After`.
+- **Cloning waits when GitHub says slow down.** A throttled clone (HTTP 429, or 403 with rate-limit wording) waits 60 s, doubling each time up to 15 min (git does not tell us GitHub's `Retry-After`), and tries again, up to 5 times, saying "waiting N s" in the progress. A plain 403 (possibly a private repository) is retried once. Up to 4 resources are cloned at a time. Forks and fork syncs use the same schedule.
 - Resource groups are now `framework, gameplay, standalone, maps, peds, compat, bridges, tools, creators`. The recipe uses the standalone shim repositories (not the archived `compat` repository) and `main` instead of `dev`.
 
 ### Removed

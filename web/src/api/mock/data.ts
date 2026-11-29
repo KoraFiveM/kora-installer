@@ -99,7 +99,7 @@ export function seedCatalog(): Catalog {
       res('banking_bridge', 'bridges', 'optional', { title: 'Banking bridge', description: 'Connects third-party banking scripts.', depends_on: ['kora_core'] }),
       res('ns_cityhall', 'creators', 'optional', { title: 'Northside City Hall', description: 'A city hall interior and jobs.', creator: 'northside', depends_on: ['kora_core', 'kora_jobs'] }),
       res('ns_garage', 'creators', 'optional', { title: 'Northside Garage', description: 'A public garage map.', creator: 'northside', depends_on: ['kora_core'] }),
-      res('kora_devtools', 'kora', 'optional', { description: 'Tools for building resources.', dev_only: true, depends_on: ['kora_core'] }),
+      res('kora_devtools', 'tools', 'optional', { description: 'Tools for building resources.', dev_only: true, depends_on: ['kora_core'] }),
     ],
   }
 }

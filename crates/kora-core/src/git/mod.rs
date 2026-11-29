@@ -909,26 +909,10 @@ const RATE_BASE: Duration = Duration::from_secs(60);
 const RATE_MAX: Duration = Duration::from_secs(900);
 /// Retries for one repository before the run pauses (fork state) or fails (clone), progress kept.
 pub const RATE_RETRIES: u32 = 5;
-/// A `Retry-After` longer than this is not waited out inside one run.
-const RETRY_AFTER_MAX: Duration = Duration::from_secs(3600);
-
-/// The seconds GitHub asked us to wait ("Retry-After: 30", "retry after 30 seconds", "try again in 30 seconds").
-pub fn retry_after(stderr: &str) -> Option<Duration> {
-    let low = stderr.to_ascii_lowercase();
-    for key in ["retry-after", "retry after", "try again in", "retry in"] {
-        let Some(i) = low.find(key) else { continue };
-        let digits: String = low[i + key.len()..].trim_start_matches([':', ' ', '=']).chars().take_while(char::is_ascii_digit).collect();
-        if let Ok(n) = digits.parse::<u64>() {
-            return Some(Duration::from_secs(n.max(1)).min(RETRY_AFTER_MAX));
-        }
-    }
-    None
-}
-
-/// How long to wait before retry number `attempt` (0 = the first): what GitHub asked for when it said,
-/// else 60 s, 2 min, 4 min ... up to 15 min.
-pub fn rate_wait(attempt: u32, stderr: &str) -> Duration {
-    retry_after(stderr).unwrap_or_else(|| RATE_BASE.saturating_mul(1u32.checked_shl(attempt).unwrap_or(u32::MAX)).min(RATE_MAX))
+/// How long to wait before retry number `attempt` (0 = the first): 60 s, 2 min, 4 min ... up to 15 min.
+/// Git and `gh api` do not show GitHub's `Retry-After` header on failure, so the wait is a plain exponential backoff.
+pub fn rate_wait(attempt: u32) -> Duration {
+    RATE_BASE.saturating_mul(1u32.checked_shl(attempt).unwrap_or(u32::MAX)).min(RATE_MAX)
 }
 
 /// A `git clone` / `git fetch` over https that GitHub throttled. A plain 403 may also be a private
@@ -956,7 +940,7 @@ pub fn run_throttled(r: &dyn CommandRunner, args: &[&str], cwd: Option<&Path>, c
         if attempt >= throttle_retries(&o.stderr) {
             return Err(GitError::Command { cmd: format!("git {}", args.join(" ")), code: o.code, stderr: o.stderr.trim().to_string() });
         }
-        let wait = rate_wait(attempt, &o.stderr);
+        let wait = rate_wait(attempt);
         cleanup();
         attempt += 1;
         waiting(wait, attempt);
@@ -1097,7 +1081,7 @@ pub fn sync_fork_retrying(r: &dyn CommandRunner, fork: &str, upstream: &str, bra
                 if attempt >= RATE_RETRIES {
                     return Ok(None);
                 }
-                r.sleep(rate_wait(attempt, &why));
+                r.sleep(rate_wait(attempt));
                 attempt += 1;
             }
         }
@@ -1226,7 +1210,7 @@ fn run_forks_with(r: &dyn CommandRunner, state: &mut ForkState, cfg: &ForkConfig
                     on_progress(state);
                     return Ok(ForkOutcome::Paused);
                 }
-                r.sleep(rate_wait(attempt, &o.stderr));
+                r.sleep(rate_wait(attempt));
                 attempt += 1;
                 continue;
             }
@@ -1661,16 +1645,10 @@ mod tests {
     }
 
     #[test]
-    fn waits_are_exponential_capped_and_follow_retry_after() {
-        let v: Vec<u64> = (0..6).map(|i| rate_wait(i, "").as_secs()).collect();
+    fn waits_are_exponential_and_capped() {
+        let v: Vec<u64> = (0..6).map(|i| rate_wait(i).as_secs()).collect();
         assert_eq!(v, vec![60, 120, 240, 480, 900, 900]);
-        assert_eq!(rate_wait(200, ""), RATE_MAX);
-        // What GitHub asked for wins, in the spellings it and git use; absurd values are capped.
-        for said in ["Retry-After: 30", "HTTP 429 retry-after=30", "secondary rate limit; try again in 30 seconds", "Please retry after 30 seconds"] {
-            assert_eq!(rate_wait(3, said).as_secs(), 30, "{said}");
-        }
-        assert_eq!(retry_after("retry-after: 999999"), Some(RETRY_AFTER_MAX));
-        assert_eq!(retry_after("rate limit exceeded"), None);
+        assert_eq!(rate_wait(200), RATE_MAX);
     }
 
     #[test]
@@ -1682,15 +1660,15 @@ mod tests {
             if c.starts_with("git clone") {
                 t2.set(t2.get() + 1);
                 if t2.get() < 3 {
-                    return fail("fatal: unable to access: The requested URL returned error: 429\nRetry-After: 7");
+                    return fail("fatal: unable to access: The requested URL returned error: 429");
                 }
             }
             ok("")
         });
         let told = std::cell::RefCell::new(Vec::new());
         clone_default_head(&throttled, "kora/res", Path::new("/d"), &|w, n| told.borrow_mut().push((w.as_secs(), n))).unwrap();
-        assert_eq!(*told.borrow(), vec![(7, 1), (7, 2)]);
-        assert_eq!(*throttled.sleeps.borrow(), vec![Duration::from_secs(7); 2]);
+        assert_eq!(*told.borrow(), vec![(60, 1), (120, 2)]);
+        assert_eq!(*throttled.sleeps.borrow(), vec![Duration::from_secs(60), Duration::from_secs(120)]);
         // 403 without any rate-limit wording may be a private repository: one retry, then the error.
         let denied = Fake::new(|_| fail("fatal: unable to access: The requested URL returned error: 403"));
         let e = clone_default_head(&denied, "kora/res", Path::new("/d"), &|_, _| {}).unwrap_err().to_string();
