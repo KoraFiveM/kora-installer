@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import InstallWizard from '../InstallWizard'
 import { installMock } from '@/api/mock'
 import { api } from '@/api/client'
-import { renderApp } from '@/test/utils'
+import { renderApp, rememberCfxAccount } from '@/test/utils'
 import { buildRequest, initialForm } from './form'
 
 // These tests are about the steps, not the setup checklist (SetupGate.test.tsx): treat Cfx and GitHub as set up.
@@ -17,8 +17,9 @@ const PASTED = 'cfxk_PASTEDKEYPASTED1234_3333'
 beforeAll(() => {
   history.replaceState(null, '', '/')
 })
-beforeEach(() => {
+beforeEach(async () => {
   installMock({ scenario: 'default', speed: 0 })
+  await rememberCfxAccount() // the setup checklist makes sure of it before the wizard opens
 })
 
 const catchStart = () => vi.spyOn(api.installs, 'start').mockImplementation(() => new Promise(() => {}))
@@ -132,11 +133,12 @@ describe('Remembered Cfx.re name and GitHub owner', () => {
     // Editing the name forgets the remembered account until it is checked again.
     await user.type(screen.getByLabelText('Cfx.re username'), 'x')
     expect(screen.queryByText(/Remembered from your last install/)).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Skip: use a generated local admin instead (password saved in the server folder)' }))
+    // An account is required: an edited name that is not checked again keeps the server from being installed.
+    expect(screen.queryByRole('button', { name: /Skip/ })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Back to the summary' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Install the server' })).toBeEnabled(), { timeout: 3000 })
-    await user.click(screen.getByRole('button', { name: 'Install the server' }))
-    expect(start.mock.calls[0][0].cfx_identifier).toBeNull()
+    expect(await screen.findByText('Not set yet: check your Cfx.re username.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Install the server' })).toBeDisabled()
+    expect(start).not.toHaveBeenCalled()
     start.mockRestore()
   })
 

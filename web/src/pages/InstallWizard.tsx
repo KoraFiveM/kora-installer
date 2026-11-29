@@ -218,7 +218,7 @@ export default function InstallWizard() {
   }
   // Installing needs a saved Cfx.re licence key and a GitHub sign-in: both are finished on this screen first. Only the install
   // wizard waits for them; every other page (and adding an existing server) stays open, and a slow or failed check never blocks.
-  if (!open && setup.blocked) return <SetupGate cfxReady={setup.cfxReady} githubReady={setup.githubReady} />
+  if (!open && setup.blocked) return <SetupGate cfxReady={setup.cfxReady} accountReady={setup.accountReady} githubReady={setup.githubReady} />
   return <Wizard />
 }
 

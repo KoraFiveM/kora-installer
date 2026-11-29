@@ -1242,8 +1242,8 @@ export function installMock(opts: MockOptions = {}): ScenarioName {
 let realFetch: typeof window.fetch | null = null
 
 /**
- * `?setup=done` starts the world with the first-time setup finished (GitHub signed in, licence keys saved), so a journey can
- * go straight to the install wizard; `?setup=pending` (and the default) leaves both undone, which is what the setup checklist
+ * `?setup=done` starts the world with the first-time setup finished (GitHub signed in, licence keys and the Cfx.re account saved), so a journey can
+ * go straight to the install wizard; `?setup=pending` (and the default) leaves all of it undone, which is what the setup checklist
  * of the install wizard shows. Remembered for the tab like the scenario.
  */
 function applySetup(search: string, storage: Storage | null) {
@@ -1256,6 +1256,7 @@ function applySetup(search: string, storage: Storage | null) {
   if (mode !== 'done') return
   prefs.github = true
   keysMock.reset({ trouble: beh.trouble, withKeys: true })
+  keysMock.remember({ cfx_username: 'JSixty', cfx_identifier: 'fivem:4465268' })
 }
 
 /**

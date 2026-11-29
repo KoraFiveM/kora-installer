@@ -232,9 +232,11 @@ export function RememberedCard() {
         {p && any && (
           <dl className="divide-y divide-border text-sm">
             {LABELS.filter(([k]) => p[k]).map(([k, label]) => (
-              <div key={k} className="flex items-center justify-between gap-3 py-2">
-                <div><dt className="text-muted-foreground">{t(label)}</dt><dd>{p[k]}</dd></div>
-                {role.can('admin') && <Button size="sm" aria-label={t('settings.licenceKeys.forgetLabel', { label: t(label) })} disabled={forget.isPending} onClick={() => forget.mutate(k === 'cfx_username' || k === 'cfx_identifier' ? { cfx_username: null, cfx_identifier: null } : { [k]: null })}>{t('settings.licenceKeys.forget')}</Button>}
+              // dt and dd directly in the row (a <dl> allows one <div> around each group, no deeper).
+              <div key={k} className="grid grid-cols-[1fr_auto] items-center gap-x-3 py-2">
+                <dt className="col-start-1 text-muted-foreground">{t(label)}</dt>
+                <dd className="col-start-1">{p[k]}</dd>
+                {role.can('admin') && <dd className="col-start-2 row-span-2 row-start-1"><Button size="sm" aria-label={t('settings.licenceKeys.forgetLabel', { label: t(label) })} disabled={forget.isPending} onClick={() => forget.mutate(k === 'cfx_username' || k === 'cfx_identifier' ? { cfx_username: null, cfx_identifier: null } : { [k]: null })}>{t('settings.licenceKeys.forget')}</Button></dd>}
               </div>
             ))}
           </dl>
