@@ -213,18 +213,20 @@ pub fn parse_link_code(response: &str) -> Result<String, String> {
 
 /// The best link to sign in to the panel on `port` (started with `token`): a one-time code.
 ///
-/// Our own panel (or none yet: it is starting, and runs this same program) accepts codes signed with
-/// the token, so the code is made here and nothing can fail on the way. Only an older panel, which
-/// cannot say who it is, is asked for a code; if it does not give one, the token link.
+/// A panel of this version (or none yet: it is starting, and runs this same program) accepts codes
+/// signed with the token, so the code is made here and nothing can fail on the way. An older panel
+/// (still running right after `kora self-update`) is asked for a code; if it gives none, the token link.
 pub fn fresh_link(port: u16, token: &str) -> String {
     fresh_link_with(port, token, &SystemPorts)
 }
 
 /// [`fresh_link`] with the port checks given.
 pub fn fresh_link_with(port: u16, token: &str, ports: &dyn PortCheck) -> String {
-    match panel_at(ports, port, token) {
-        PanelAt::Ours | PanelAt::Nothing | PanelAt::Other => code_link(port, &crate::security::mint_link_code(token, unix_now())),
-        PanelAt::Older => match request_link_code(port, token) {
+    match ports.kora_instance(port) {
+        // A panel of this version (it says who it is), or none yet: it takes codes signed with the token.
+        Some(Some(_)) | None => code_link(port, &crate::security::mint_link_code(token, unix_now())),
+        // An older panel (still running right after `kora self-update`) only knows the codes it made itself.
+        Some(None) => match request_link_code(port, token) {
             Ok(code) => code_link(port, &code),
             Err(_) => sign_in_link(port, token),
         },
@@ -656,6 +658,10 @@ mod tests {
             }
         }
         assert_eq!(panel_at(&OldPanel(Some(true)), 1, "tok"), PanelAt::Ours, "an older panel that takes our token");
+        // ...is still asked for its own kind of code: it cannot check a signed one. (Nothing answers on this
+        // port, so the request fails and the token link is the way in.)
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        assert_eq!(fresh_link_with(free, "tok", &OldPanel(Some(true))), format!("http://127.0.0.1:{free}/#token=tok"));
         assert_eq!(panel_at(&OldPanel(Some(false)), 1, "tok"), PanelAt::Other, "an older panel of another account");
         let meta = |identity: &str| format!("HTTP/1.1 200 OK\r\n\r\n{{\"api\":1,\"ops\":[],\"version\":\"0.8.4\",\"identity\":{identity}}}");
         assert_eq!(meta_identity(&meta("{\"name\":\"local\"}")), Some(true));
