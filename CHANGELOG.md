@@ -5,6 +5,10 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-11-29
+
+Sign-in links that work when another account on the computer also runs Kora, links that last 30 minutes and survive a restart, and Tailscale that says what is wrong.
+
 ### Added
 - **`kora panel status`.** Checks your panel and Tailscale and prints the one command that fixes each problem it finds: the panel is not running or not answering, another account's Kora Panel holds its port, Tailscale is not installed, not connected or in userspace mode, the panel does not listen on Tailscale, Tailscale sign-in is off, nobody (or no admin) may sign in with Tailscale, nothing answers on the Tailscale address.
 - **Force update.** `kora update <server> --all --force` (or `--resource <id> --force`) no longer skips a resource only because it has uncommitted changes of your own: when it has something new to pull, those changes (untracked files too) are put aside with `git stash` and the resource is updated. Nothing is thrown away. The report says where each stash is, and `git stash pop` in that folder brings the changes back. A resource with commits of its own (diverged), one with nothing to pull, or one waiting for a quiet server is still left exactly as it is. The update API takes `force: true` as well.

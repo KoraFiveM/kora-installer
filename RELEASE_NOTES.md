@@ -1,3 +1,16 @@
+## Kora Installer v0.8.5
+
+Sign-in links that work, and Tailscale that tells you what is wrong.
+
+### What is new
+- **Sign-in links no longer fail when two accounts run Kora on one computer.** If another account's Kora Panel already uses port 47120, yours now moves to the next free port and Kora tells you whose panel it is. Before, your panel kept failing to start, and the links Kora printed were refused by the other panel.
+- **Links last 30 minutes and survive a restart.** Each link still works once. Opening it again in a browser that is already signed in just carries on, and an expired link no longer counts towards the "too many attempts" lock.
+- **Tailscale says why it did not let you in.** If your Tailscale account is not on the panel's list, the page now says so (and which account it saw) instead of showing an empty sign-in form.
+- **`kora panel status`.** One command that checks your panel and Tailscale, and prints the command that fixes each problem it finds.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Your servers keep working. Links keep working straight after the update; `kora panel restart` loads the new version of the background panel. If anything looks wrong, `kora panel status` says what to do.
+
 ## Kora Installer v0.8.4
 
 ### What is new
