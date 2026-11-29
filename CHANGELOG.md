@@ -5,10 +5,15 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-11-29
+
+The install wizard asks for your Cfx.re account up front, and servers installed from the panel on Linux no longer fail at "Register the background service".
+
 ### Changed
 - **The install wizard needs your Cfx.re account.** The "Get set up" checklist has a third item, **Cfx.re account** (the account that signs in to txAdmin): type your forum.cfx.re username and press "Check and save", right on the checklist. The wizard's Cfx.re step is now required. "Skip: use a generated local admin" is gone, so a server installed from the panel always has your Cfx.re account as its txAdmin admin. `kora install` on the command line is unchanged.
 
 ### Fixed
+- **Linux, installing from Kora Panel with the administrator service:** "Register the background service" failed with "cannot write install state: Permission denied" after handing the server folder to a new `kora-<name>` account. The service now runs as you, the person who owns the server folder, and the folder is left as yours (the install records this, so hand-over, backups and delete leave its ownership alone).
 - Settings, "Remembered answers": the list was not valid HTML (each name and value sat one level too deep), which screen readers could read wrongly. Found by the accessibility checks once the list had something in it.
 
 ## [0.8.5] - 2026-11-29

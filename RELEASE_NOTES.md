@@ -1,3 +1,15 @@
+## Kora Installer v0.8.6
+
+### What is new
+- **The install wizard asks for your Cfx.re account first.** "Get set up" now has three items: your licence key, your Cfx.re account and GitHub. Type your forum.cfx.re username and press "Check and save". That account becomes the txAdmin admin of every server you install from the panel, so you sign in to txAdmin with Cfx.re. The generated local admin is no longer offered from the panel (`kora install` on the command line is unchanged).
+
+### Fixed
+- **Linux installs from Kora Panel no longer stop at "Register the background service"** with "cannot write install state: Permission denied". The server's service now runs as you, the owner of the server folder, and the folder stays yours.
+- Settings, "Remembered answers": the list is now valid HTML for screen readers.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Your servers keep working. `kora panel restart` loads the new version of the background panel.
+
 ## Kora Installer v0.8.5
 
 Sign-in links that work, and Tailscale that tells you what is wrong.
