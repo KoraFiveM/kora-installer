@@ -5,9 +5,6 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.8.6] - 2026-11-29
-
-The install wizard asks for your Cfx.re account up front, and servers installed from the panel on Linux no longer fail at "Register the background service".
 ## [0.9.0] - 2026-11-29
 
 What Kora installs now comes from the txAdmin recipe, every install problem is listed at once with what to do about it, and force update tells you whether your kept-aside changes still fit.
@@ -26,6 +23,9 @@ What Kora installs now comes from the txAdmin recipe, every install problem is l
 ### Removed
 - Settings that nobody changed in `ForkConfig` (retry count, back-off times, polling time, batch size in API calls): they are constants now.
 
+## [0.8.6] - 2026-11-29
+
+The install wizard asks for your Cfx.re account up front, and servers installed from the panel on Linux no longer fail at "Register the background service".
 ### Changed
 - **The install wizard needs your Cfx.re account.** The "Get set up" checklist has a third item, **Cfx.re account** (the account that signs in to txAdmin): type your forum.cfx.re username and press "Check and save", right on the checklist. The wizard's Cfx.re step is now required. "Skip: use a generated local admin" is gone, so a server installed from the panel always has your Cfx.re account as its txAdmin admin. `kora install` on the command line is unchanged.
 
