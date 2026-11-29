@@ -135,8 +135,15 @@ mod tests {
     fn a_running_panel_is_handed_over_with_its_token() {
         let a = answer(Plan::OpenRunning, false, Some((47120, LINK.into())), false, &mut no_start());
         match a {
-            // No panel answers in a unit test, so the link stays the token link (a real one has a one-time code).
-            Answer::Ready { mode, port, token, link } => assert_eq!((mode, port, token.as_str(), link.as_str()), ("running", 47120, "tok123", LINK)),
+            // Nothing answers on 47120 in CI, so the link carries a one-time code signed with the token (made here). Where an
+            // older Kora Panel happens to answer on this computer's 47120, it is asked instead, and the token link is the fallback.
+            Answer::Ready { mode, port, token, link } => {
+                assert_eq!((mode, port, token.as_str()), ("running", 47120, "tok123"));
+                match link.strip_prefix("http://127.0.0.1:47120/#code=") {
+                    Some(code) => assert!(kora_web::security::LinkCodes::new("tok123").consume(code), "{link}"),
+                    None => assert_eq!(link, LINK),
+                }
+            }
             other => panic!("{other:?}"),
         }
     }

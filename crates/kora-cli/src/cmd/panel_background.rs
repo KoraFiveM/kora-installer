@@ -1,7 +1,7 @@
 //! The background panel (the per-user service that keeps the panel running): install, restart and `kora panel --setup`.
 
 use crate::cmd::panel::{headless_session, PanelArgs};
-use crate::cmd::panel_running::{background_port, one_time_link, running_panel, Running};
+use crate::cmd::panel_running::{background_port, one_time_link, running_panel, wait_for_ours, Running};
 
 /// Install and start the background panel (systemd user service on Linux, a Startup entry on Windows).
 pub(crate) fn install_background_panel(a: &PanelArgs, home: &std::path::Path) -> i32 {
@@ -15,7 +15,10 @@ pub(crate) fn install_background_panel(a: &PanelArgs, home: &std::path::Path) ->
     match start_background_service(home, port, svc_tailscale(home)) {
         Ok(link) => {
             let ports = kora_web::launch::SystemPorts;
-            let link = if kora_web::launch::wait_for_panel(port, SETUP_WAIT, std::time::Duration::from_millis(250), &ports) { one_time_link(&link, port) } else { link };
+            if !wait_for_ours(port, &link, SETUP_WAIT, &ports) {
+                eprintln!("Note: the background panel did not answer within {} seconds; the link below works once it does.", SETUP_WAIT.as_secs());
+            }
+            let link = one_time_link(&link, port);
             println!("The Kora Panel now runs in the background (starts at sign-in) and keeps watching your servers.");
             println!("Sign in with: {link}");
             if headless_session() {
@@ -58,7 +61,7 @@ fn windows_panel_pid(home: &std::path::Path, platform: kora_core::service::Platf
     (platform == kora_core::service::Platform::Windows)
         .then(|| svc::saved_port(home))
         .flatten()
-        .filter(|p| kora_web::launch::PortCheck::is_kora_panel(&kora_web::launch::SystemPorts, *p))
+        .filter(|p| kora_web::launch::is_our_panel(&kora_web::launch::SystemPorts, *p, &svc::load_token(home).unwrap_or_default()))
         .and_then(|_| std::fs::read_to_string(svc::pid_path(home)).ok())
         .and_then(|t| t.trim().parse().ok())
 }
@@ -115,8 +118,11 @@ pub(crate) fn panel_restart(home: &std::path::Path) -> i32 {
         eprintln!("error: could not restart the background panel: {e}");
         return 1;
     }
-    if !kora_web::launch::wait_for_panel(port, SETUP_WAIT, std::time::Duration::from_millis(250), &ports) {
+    if !wait_for_ours(port, &svc::link(home).unwrap_or_default(), SETUP_WAIT, &ports) {
         eprintln!("Kora Panel was restarted, but did not answer within {} seconds.", SETUP_WAIT.as_secs());
+        if let Some(why) = crate::cmd::panel_running::other_panel_on(port, &svc::load_token(home).unwrap_or_default(), &ports) {
+            eprintln!("{why} Move yours to a free port with:  kora panel --setup");
+        }
         if platform == Platform::Linux {
             eprintln!("See what happened with:  systemctl --user status kora-panel");
         }
@@ -191,7 +197,7 @@ pub(crate) fn panel_setup(a: &PanelArgs, home: &std::path::Path) -> i32 {
                     return 1;
                 }
             };
-            if !launch::wait_for_panel(port, SETUP_WAIT, std::time::Duration::from_millis(250), &ports) {
+            if !wait_for_ours(port, &link, SETUP_WAIT, &ports) {
                 eprintln!("Kora Panel did not answer within {} seconds.", SETUP_WAIT.as_secs());
                 if platform == kora_core::service::Platform::Linux {
                     eprintln!("See what happened with:  systemctl --user status kora-panel");

@@ -482,7 +482,7 @@ route('DELETE', '/users/{name}', (m) => {
   return undefined
 })
 route('POST', '/session/logout', () => undefined)
-// One-time codes for sign-in links (the real panel keeps them ten minutes).
+// One-time codes for sign-in links (the real panel takes them for 30 minutes).
 const linkCodes = new Set<string>()
 route('POST', '/session/link', () => {
   const code = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')

@@ -13,6 +13,7 @@ pub(crate) mod panel;
 pub(crate) mod panel_background;
 pub(crate) mod panel_remote;
 pub(crate) mod panel_running;
+pub(crate) mod panel_status;
 pub(crate) mod panel_tailscale;
 pub(crate) mod panel_tls;
 pub(crate) mod reach;

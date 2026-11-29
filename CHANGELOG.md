@@ -6,7 +6,17 @@ versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`kora panel status`.** Checks your panel and Tailscale and prints the one command that fixes each problem it finds: the panel is not running or not answering, another account's Kora Panel holds its port, Tailscale is not installed, not connected or in userspace mode, the panel does not listen on Tailscale, Tailscale sign-in is off, nobody (or no admin) may sign in with Tailscale, nothing answers on the Tailscale address.
 - **Force update.** `kora update <server> --all --force` (or `--resource <id> --force`) no longer skips a resource only because it has uncommitted changes of your own: when it has something new to pull, those changes (untracked files too) are put aside with `git stash` and the resource is updated. Nothing is thrown away. The report says where each stash is, and `git stash pop` in that folder brings the changes back. A resource with commits of its own (diverged), one with nothing to pull, or one waiting for a quiet server is still left exactly as it is. The update API takes `force: true` as well.
+
+### Changed
+- **Sign-in links last 30 minutes (was 10) and survive a panel restart.** The one-time code is now signed with the panel's token (HMAC-SHA256), so `kora` makes it itself instead of asking the panel, and a restart no longer throws away links that were just printed. Each code still works once; used codes are remembered in `panel-link-codes-used` in the Kora folder so they stay used after a restart. `kora panel --new-token` still ends every link. Older `kora` commands that ask the panel for a code keep working, and a panel still running the previous version (right after `kora self-update`) is asked for its own kind of code, as before.
+
+### Fixed
+- **Sign-in links failed when another account on the same computer also ran a Kora Panel.** Both panels wanted port 47120; one won, the other restarted for ever, and `kora panel`, `--print-link` and `--setup` took the winner for your own panel and printed links it refused. Kora now checks that the panel on the port is yours (the panel sends a hash of its token to callers on the same computer; for older panels Kora asks whether they take your token). When it is someone else's, your background panel moves to the next free port and Kora names the account holding it; `--print-link` says so instead of printing a link that cannot work. The panel's own "cannot listen" error names the account too (Linux).
+- **Tailscale sign-in said nothing when it failed.** Opening the panel from another device with Tailscale sign-in on, when your Tailscale account was not allowed (or Tailscale could not say who you are), showed a bare sign-in form. The page now shows why, for example "The Tailscale account sam@example.com is not allowed on this panel". When Tailscale sign-in is off it is no longer tried at all.
+- Opening a sign-in link a second time (the browser opened it and you also clicked it in the terminal) in a browser that is already signed in no longer shows "expired or already used": it carries on. A real link that only expired, or was already used, no longer counts towards the "too many failed attempts" lock.
+- `kora panel --tailscale`, `--setup`, `--install-service` and `kora panel restart` wait for your own panel, not any Kora Panel on the port.
 
 ## [0.8.4] - 2026-11-20
 

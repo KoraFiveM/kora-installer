@@ -60,17 +60,42 @@ describe('bootstrapSession', () => {
     expect(r.status).toBe('failed')
   })
 
+  const options = (tailscale: boolean) => jsonResponse(200, { passkey: false, code: true, token: true, tailscale, strong_required: false })
+
   it('on another computer, tries the Tailscale sign-in once by itself', async () => {
-    fetchMock.mockResolvedValueOnce(meta({ remote: true })).mockResolvedValueOnce(jsonResponse(200, signedIn))
+    fetchMock.mockResolvedValueOnce(meta({ remote: true })).mockResolvedValueOnce(options(true)).mockResolvedValueOnce(jsonResponse(200, signedIn))
     expect(await bootstrapSession()).toEqual({ status: 'signed_in' })
-    expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({})
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({})
     expect(sessionSecret()).toBe('sec')
   })
 
-  it('shows the sign-in screen, without an error, when Tailscale does not let them in', async () => {
-    fetchMock.mockResolvedValueOnce(meta({ remote: true })).mockResolvedValueOnce(jsonResponse(401, { error: { code: 'unauthorized', message: 'Sign in with your user token.' } }))
+  it('says why, when Tailscale sign-in is on but does not let this device in', async () => {
+    const why = 'The Tailscale account sam@example.com is not allowed on this panel. Ask an administrator to add it.'
+    fetchMock.mockResolvedValueOnce(meta({ remote: true })).mockResolvedValueOnce(options(true)).mockResolvedValueOnce(jsonResponse(401, { error: { code: 'unauthorized', message: why } }))
+    const r = await bootstrapSession()
+    expect(r.status).toBe('failed')
+    if (r.status === 'failed') expect(r.error.message).toBe(why)
+  })
+
+  it('shows the sign-in screen, without trying or an error, when Tailscale sign-in is off', async () => {
+    fetchMock.mockResolvedValueOnce(meta({ remote: true })).mockResolvedValueOnce(options(false))
     expect(await bootstrapSession()).toEqual({ status: 'signed_out' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('tries quietly when the panel does not say what it offers', async () => {
+    fetchMock.mockResolvedValueOnce(meta({ remote: true })).mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce(jsonResponse(401, { error: { code: 'unauthorized', message: 'no' } }))
+    expect(await bootstrapSession()).toEqual({ status: 'signed_out' })
+  })
+
+  it('a link opened again in a browser that is already signed in just carries on', async () => {
+    history.replaceState(null, '', '/#code=used')
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(401, { error: { code: 'unauthorized', message: 'That sign-in link was already used.' } }))
+      .mockResolvedValueOnce(meta({ identity: { name: 'local', provider: 'local', role: 'admin' } }))
+    expect(await bootstrapSession()).toEqual({ status: 'signed_in' })
+    expect(window.location.hash).toBe('')
   })
 
   it('does not sign in again when already signed in from another computer', async () => {

@@ -68,11 +68,15 @@ Options:
 | `--allow-public` | Let `--bind` be a public address or every interface. Not recommended: use `--tailscale` or an SSH tunnel. |
 | `--foreground` | Run in this window only; do not offer or use the background panel. |
 | `--install-service`, `--remove-service` | Keep the panel running in the background (starts at sign-in, no administrator rights), or stop and remove it. |
-| `--print-link` | Print the sign-in link of the background panel. |
+| `--print-link` | Print a new sign-in link for your panel (background, or one running in a window). If another account's Kora Panel holds your panel's port, it says so instead of printing a link that would not work. |
 | `--new-token` | Make a new sign-in token: links shown before stop working. |
 | `--no-elevate` | Do not ask Windows or `sudo` for administrator permission (for developers and CI). |
 
 Run `kora panel --help` to see the options your version supports.
+
+**Something not working?** `kora panel status` checks your panel and, when you use it, Tailscale, and prints the one
+command that fixes each problem it finds: the panel is not running, another account's Kora Panel holds its port,
+Tailscale is not connected, nobody may sign in with Tailscale yet, nothing answers on the Tailscale address, and so on.
 
 ### Starting it on a server with no screen (SSH)
 
@@ -131,14 +135,24 @@ for the folder. The panel itself is unchanged (still `127.0.0.1` only), and the 
 
 ## 2. Signing in
 
-The link that `kora panel` prints contains a one-time code: it works once, within 10 minutes. When you open it:
+The link that `kora panel` prints contains a one-time code: it works once, within 30 minutes. When you open it:
 
 1. The page sends the code to the panel, which checks it and signs your browser in.
 2. The code is removed from the address bar straight away.
 3. From then on you stay signed in (also after a reload or in a new tab).
 
-If the link has expired, run `kora panel` (or `kora panel --print-link`) again for a new one. On another computer
-you sign in with your Tailscale account (see [Remote access](#10-optional-remote-access)) or a user token.
+If the link has expired, run `kora panel` (or `kora panel --print-link`) again for a new one. Opening a link a second
+time in a browser that is already signed in simply carries on. Links keep working when the panel restarts (the code is
+signed with the panel's token, so `kora` makes it without asking the panel), and `kora panel --new-token` ends them all.
+On another computer you sign in with your Tailscale account (see [Remote access](#10-optional-remote-access)) or a user
+token; when Tailscale sign-in is on and does not let you in, the page says why (for example which Tailscale account it
+saw).
+
+**More than one account on the computer.** Each account that runs `kora panel --setup` gets its own panel, with its own
+servers, settings and sign-in token. Only one program can use a port, so when another account's panel already holds
+47120, yours moves to the next free port (47121, ...) and Kora says so. A sign-in link only works on the panel of the
+account that printed it: `kora panel --print-link` and `kora panel status` tell you when the panel on the port is
+someone else's.
 
 **Do not share a link** while it is still valid: it signs in as you. Behind every link is the panel's long-lived
 token (kept owner-only in `~/.kora/panel-token`), which never appears in a link; replace it with
@@ -821,9 +835,11 @@ SSH tunnel as described in [section 10](#10-optional-remote-access).
 - **Identity from Tailscale, not the browser.** Tailscale sign-in asks the Tailscale service on the computer who is
   connecting, and only listed accounts get in, each with a role.
 - **HTTPS off the loopback address, passkeys and one-time codes for people.** See sections above and `SECURITY.md`.
-- **One-time sign-in links.** The link printed by `kora panel` holds a one-time code (it works once, for 10 minutes,
-  and only on the computer that runs Kora), never the panel's long-lived token. It is exchanged for a session.
-  Wrong codes and tokens are rate limited: on the computer itself, and per address for remote sign-ins (so a
+- **One-time sign-in links.** The link printed by `kora panel` holds a one-time code (it works once, for 30 minutes,
+  and only on the computer that runs Kora), never the panel's long-lived token. It is exchanged for a session. The
+  code is signed with the token (HMAC-SHA256), and used codes are remembered on disk so a used one stays used after
+  a restart. Wrong codes and tokens are rate limited (a real link that has only expired or was already used is not
+  counted): on the computer itself, and per address for remote sign-ins (so a
   stranger guessing only locks themselves out). `kora panel --new-token` replaces the token.
 - **A cookie is not enough.** Browsers send a cookie to every port of a host, so the panel's cookie also reaches
   txAdmin and the FiveM server's own web server, where any resource can log it. Each session therefore also has a
