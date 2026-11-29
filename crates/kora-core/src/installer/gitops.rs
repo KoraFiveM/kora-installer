@@ -111,6 +111,9 @@ impl<R: CommandRunner> GitOps for GitCli<R> {
         }
         Ok(())
     }
+    fn stash_fit(&self, repo: &Path) -> git::branches::StashFit {
+        git::branches::stash_fit(&self.0, repo, "stash@{0}")
+    }
     fn is_diverged(&self, repo: &Path, upstream: &str) -> GitResult<bool> {
         Ok(self.count(repo, &format!("{upstream}..HEAD"))? > 0)
     }
