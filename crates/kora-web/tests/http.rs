@@ -165,9 +165,9 @@ async fn sign_in_links_use_one_time_codes() {
     let r = mint(&app, ("authorization", format!("Bearer {TOKEN}"))).await;
     assert_eq!(r.status(), 200);
     let j = json_of(r).await;
-    assert_eq!(j["expires_in"], 600);
+    assert_eq!(j["expires_in"], 1800);
     let code = j["code"].as_str().unwrap().to_string();
-    assert_eq!(code.len(), 32);
+    assert_eq!(code.len(), 58);
     // Opening the link signs in, once.
     let s = session_of(sign_in_with(&app, json!({"code": code})).await).await;
     assert_eq!(get_with(&app, "/api/v1/jobs/j1", &s.cookie, Some(&s.secret)).await.status(), 200);
@@ -578,4 +578,35 @@ fn port_in_use_is_a_clear_error() {
     let port = l.local_addr().unwrap().port();
     let e = kora_web::run(kora_web::PanelOptions { port, open_browser: false, ..Default::default() }).unwrap_err();
     assert!(matches!(e, kora_web::PanelError::Bind { .. }), "{e}");
+}
+
+/// A real link of this panel that ran out or was opened twice is not a guess: it never locks the owner
+/// out. Codes are signed with the token, so one made by `kora` (without asking the panel) works too.
+#[tokio::test]
+async fn stale_links_are_explained_and_never_lock_anyone_out() {
+    kora_core::installer::registry::use_test_home(); // tests never touch the real Kora folder
+    let st = AppState::new(TOKEN.into(), ADDR.parse().unwrap(), Arc::new(MemoryJobs::new())).with_limiter(2, Duration::from_secs(60));
+    let app = router(st);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let code = kora_web::security::mint_link_code(TOKEN, now);
+    session_of(sign_in_with(&app, json!({"code": code})).await).await;
+    for _ in 0..5 {
+        let r = sign_in_with(&app, json!({"code": code})).await;
+        assert_eq!(r.status(), 401);
+        let m = json_of(r).await["error"]["message"].as_str().unwrap().to_string();
+        assert!(m.contains("already used or has expired") && m.contains("--print-link"), "{m}");
+    }
+    let other = kora_web::security::mint_link_code("another-accounts-token", now);
+    let m = json_of(sign_in_with(&app, json!({"code": other})).await).await["error"]["message"].as_str().unwrap().to_string();
+    assert!(m.contains("not for this panel") && m.contains("another account"), "{m}");
+    session_of(sign_in_with(&app, json!({"code": kora_web::security::mint_link_code(TOKEN, now)})).await).await;
+}
+
+/// `kora` tells its own panel from another account's on the same port by this header (a hash of the token).
+#[tokio::test]
+async fn meta_names_the_panel_to_this_computer() {
+    let (app, _) = setup();
+    let r = app.clone().oneshot(req("GET", "/api/v1/meta").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.headers().get("x-kora-instance").unwrap().to_str().unwrap(), kora_web::security::instance_id(TOKEN));
 }

@@ -102,6 +102,7 @@ const TABLE: &[(&str, Entry)] = &[
     ("panel --allow-public", CliOnly("starts the panel itself")),
     ("panel --new-token", CliOnly("replaces the panel's own sign-in token and restarts it")),
     ("panel restart", Route(Op::PanelRestart)),
+    ("panel status", CliOnly("checks the panel itself from outside: which account's panel holds the port, and whether Tailscale reaches it")),
     ("panel remote", Route(Op::RemoteGet)),
     ("panel remote require-strong", Route(Op::RemoteGet)),
     ("panel remote require-strong on", Route(Op::RemoteSet)),

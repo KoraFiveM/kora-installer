@@ -205,6 +205,7 @@ Commands:
   tailscale       Manage who may sign in with their Tailscale account (set it up with `kora panel --tailscale`)
   tls             HTTPS for the panel: use your own certificate, Tailscale's, or one made on this computer
   proxy           Trust a reverse proxy (Caddy, nginx) in front of the panel, for a public name with a real certificate
+  status          Is your panel running, can you sign in, and does Tailscale reach it? Says what to run for each problem
   restart         Restart the background panel (the one that keeps running after you close the window). The sign-in link stays the same; open pages sign in again
   remote-actions  Let people who sign in from another computer with a token do the risky things too: delete and unregister servers, uninstall Kora, send console commands, change schedules and update Kora. Off by default. (Token administrators can already install servers; Tailscale administrators can do all of this without the switch.)
   remote          Remote sign-in settings that are not about one person
@@ -717,6 +718,18 @@ Options:
 Show the trusted proxy setting
 
 Usage: kora panel proxy status [OPTIONS]
+
+Options:
+      --no-elevate
+          Do not ask Windows/sudo for administrator permission (for developers and CI)
+
+  -h, --help
+          Print help
+
+===== kora panel status =====
+Is your panel running, can you sign in, and does Tailscale reach it? Says what to run for each problem
+
+Usage: kora panel status [OPTIONS]
 
 Options:
       --no-elevate

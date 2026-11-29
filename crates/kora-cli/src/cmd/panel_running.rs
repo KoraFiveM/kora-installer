@@ -29,13 +29,40 @@ pub(crate) fn running_panel(home: &std::path::Path, ports: &dyn kora_web::launch
 /// The decision behind [`running_panel`], without the disk: `service` is the installed service's
 /// (link, port), `window` the recorded `kora panel` window.
 fn find_running(service: Option<(String, u16)>, window: Option<kora_core::monitor::panel_service::RunningPanel>, ports: &dyn kora_web::launch::PortCheck) -> Option<Running> {
+    use kora_web::launch::is_our_panel;
     if let Some((link, port)) = service {
-        if ports.is_kora_panel(port) {
+        // Only OUR panel: another account's Kora Panel on the same port would refuse our sign-in link.
+        if is_our_panel(ports, port, link_token(&link)) {
             return Some(Running::Background { port, link });
         }
     }
     let w = window?;
-    ports.is_kora_panel(w.port).then(|| Running::Window { port: w.port, link: w.link() })
+    is_our_panel(ports, w.port, &w.token).then(|| Running::Window { port: w.port, link: w.link() })
+}
+
+/// The token in a `#token=` sign-in link (empty when there is none).
+pub(crate) fn link_token(link: &str) -> &str {
+    link.split_once("#token=").map(|(_, t)| t).unwrap_or("")
+}
+
+/// Wait (up to [`SETUP_WAIT`](crate::cmd::panel_background::SETUP_WAIT) or `timeout`) until the panel
+/// behind `link` answers on `port`. Another account's panel there does not count.
+pub(crate) fn wait_for_ours(port: u16, link: &str, timeout: std::time::Duration, ports: &dyn kora_web::launch::PortCheck) -> bool {
+    kora_web::launch::wait_for_our_panel(port, link_token(link), timeout, std::time::Duration::from_millis(250), ports)
+}
+
+/// "Port 47120 is used by the Kora Panel of the account kora": when another account's panel (or one
+/// started with an older token) answers on `port`, a sentence saying so; `None` otherwise.
+pub(crate) fn other_panel_on(port: u16, token: &str, ports: &dyn kora_web::launch::PortCheck) -> Option<String> {
+    use kora_web::launch::{panel_at, port_owner, PanelAt};
+    if panel_at(ports, port, token) != PanelAt::Other {
+        return None;
+    }
+    let me = std::env::var("USER").ok().filter(|u| !u.is_empty());
+    Some(match port_owner(port) {
+        Some(owner) if me.as_deref() != Some(owner.as_str()) => format!("Port {port} is used by the Kora Panel of another account on this computer ({owner}), not yours."),
+        _ => format!("Port {port} is used by a Kora Panel that is not the one your sign-in token belongs to (another account's, or one started before the token was changed)."),
+    })
 }
 
 fn process_alive(pid: u32) -> bool {
@@ -86,15 +113,20 @@ pub(crate) fn background_port(a: &PanelArgs, home: &std::path::Path, ports: &dyn
 pub(crate) fn background_port_for(requested: Option<u16>, home: &std::path::Path, ports: &dyn kora_web::launch::PortCheck) -> Result<u16, String> {
     use kora_core::monitor::panel_service as svc;
     let preferred = requested.or_else(|| svc::saved_port(home)).unwrap_or(kora_web::DEFAULT_PORT);
+    let token = svc::load_token(home).unwrap_or_default();
     // Our own background panel on its saved port is about to be restarted, not "another program":
-    // keep the port, so links, bookmarks, tunnels and firewall rules stay right.
-    if svc::saved_port(home) == Some(preferred) && ports.is_kora_panel(preferred) {
+    // keep the port, so links, bookmarks, tunnels and firewall rules stay right. (Another account's
+    // Kora Panel there is someone else's: ours moves, instead of failing to start again and again.)
+    if svc::saved_port(home) == Some(preferred) && kora_web::launch::is_our_panel(ports, preferred, &token) {
         return Ok(preferred);
     }
     match kora_web::launch::pick_port(preferred, requested.is_some(), ports) {
         Some(p) => {
             if p != preferred {
-                println!("Port {preferred} is used by another program, so Kora Panel uses port {p}.");
+                match other_panel_on(preferred, &token, ports) {
+                    Some(why) => println!("{why} Your Kora Panel uses port {p} instead."),
+                    None => println!("Port {preferred} is used by another program, so Kora Panel uses port {p}."),
+                }
             }
             Ok(p)
         }
@@ -174,5 +206,56 @@ mod tests {
             }
         }
         assert_eq!(background_port(&args(None), home.path(), &Other), Ok(47120), "someone else's program on the saved port");
+        // Another account's Kora Panel on the saved port: ours moves instead of failing to start for ever.
+        std::fs::write(kora_core::monitor::panel_service::token_path(home.path()), "a".repeat(64)).unwrap();
+        struct OtherAccount;
+        impl kora_web::launch::PortCheck for OtherAccount {
+            fn is_free(&self, p: u16) -> bool {
+                p != 47130
+            }
+            fn is_kora_panel(&self, p: u16) -> bool {
+                p == 47130
+            }
+            fn kora_instance(&self, p: u16) -> Option<Option<String>> {
+                (p == 47130).then(|| Some(kora_web::security::instance_id("someone-else")))
+            }
+        }
+        assert_eq!(background_port(&args(None), home.path(), &OtherAccount), Ok(47120), "another account's panel is not ours");
+        struct Ours;
+        impl kora_web::launch::PortCheck for Ours {
+            fn is_free(&self, p: u16) -> bool {
+                p != 47130
+            }
+            fn is_kora_panel(&self, p: u16) -> bool {
+                p == 47130
+            }
+            fn kora_instance(&self, p: u16) -> Option<Option<String>> {
+                (p == 47130).then(|| Some(kora_web::security::instance_id(&"a".repeat(64))))
+            }
+        }
+        assert_eq!(background_port(&args(None), home.path(), &Ours), Ok(47130), "ours, proven by its token, keeps its port");
+    }
+
+    #[test]
+    fn another_accounts_panel_is_never_taken_for_ours() {
+        use kora_core::monitor::panel_service::RunningPanel;
+        struct Foreign;
+        impl kora_web::launch::PortCheck for Foreign {
+            fn is_free(&self, _: u16) -> bool {
+                false
+            }
+            fn is_kora_panel(&self, _: u16) -> bool {
+                true
+            }
+            fn kora_instance(&self, _: u16) -> Option<Option<String>> {
+                Some(Some(kora_web::security::instance_id("someone-else")))
+            }
+        }
+        let service = Some(("http://127.0.0.1:47120/#token=ab".to_string(), 47120));
+        let window = RunningPanel { port: 47121, pid: 9, token: "cd".into() };
+        assert_eq!(find_running(service, Some(window), &Foreign), None);
+        assert!(other_panel_on(47120, "ab", &Foreign).is_some_and(|m| m.contains("47120") && m.contains("not")));
+        assert_eq!(link_token("http://127.0.0.1:47120/#token=ab"), "ab");
+        assert_eq!(link_token("http://127.0.0.1:47120/"), "");
     }
 }

@@ -194,11 +194,14 @@ pub fn start_background(a: &crate::cmd::panel::PanelArgs, home: &Path, ready: &R
         }
     };
     println!("Starting Kora Panel in the background, on this computer and on Tailscale ...");
-    if let Err(e) = crate::cmd::panel_background::start_background_service(home, port, true) {
-        eprintln!("error: could not set up the background panel: {e}");
-        return 1;
-    }
-    if !kora_web::launch::wait_for_panel(port, crate::cmd::panel_background::SETUP_WAIT, Duration::from_millis(250), &ports) {
+    let link = match crate::cmd::panel_background::start_background_service(home, port, true) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("error: could not set up the background panel: {e}");
+            return 1;
+        }
+    };
+    if !crate::cmd::panel_running::wait_for_ours(port, &link, crate::cmd::panel_background::SETUP_WAIT, &ports) {
         eprintln!("Kora Panel did not answer within {} seconds.", crate::cmd::panel_background::SETUP_WAIT.as_secs());
         if cfg!(target_os = "linux") {
             eprintln!("See what happened with:  systemctl --user status kora-panel");

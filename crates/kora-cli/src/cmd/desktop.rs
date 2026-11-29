@@ -135,8 +135,12 @@ mod tests {
     fn a_running_panel_is_handed_over_with_its_token() {
         let a = answer(Plan::OpenRunning, false, Some((47120, LINK.into())), false, &mut no_start());
         match a {
-            // No panel answers in a unit test, so the link stays the token link (a real one has a one-time code).
-            Answer::Ready { mode, port, token, link } => assert_eq!((mode, port, token.as_str(), link.as_str()), ("running", 47120, "tok123", LINK)),
+            // The link carries a one-time code signed with the token (made here, the panel is not asked), never the token.
+            Answer::Ready { mode, port, token, link } => {
+                assert_eq!((mode, port, token.as_str()), ("running", 47120, "tok123"));
+                let code = link.strip_prefix("http://127.0.0.1:47120/#code=").unwrap_or_else(|| panic!("{link}"));
+                assert!(kora_web::security::LinkCodes::new("tok123").consume(code), "{link}");
+            }
             other => panic!("{other:?}"),
         }
     }
