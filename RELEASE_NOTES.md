@@ -1,3 +1,20 @@
+## Kora Installer v0.9.0
+
+The recipe decides what Kora installs, and install problems come as one list.
+
+### What is new
+- **What gets installed comes from the txAdmin recipe.** The same file a txAdmin deploy uses now drives the installer, so the two cannot drift apart. A copy is built in for offline use.
+- **Pick by group.** What a pick needs comes along, and two resources that replace each other cannot be picked together.
+- **All install problems at once.** GitHub sign-in (when you fork), Cfx.re account, licence key, database and folder rights are checked together before anything is created, each with what to do next.
+- **Force update tells you if your changes still fit.** Kora checks the changes it put aside against the new version and says whether `git stash pop` is safe. It never pops for you.
+- **Clones wait for GitHub** when it asks Kora to slow down, and say so.
+
+### Changed
+- `kora install` needs `--cfx-user` or `--cfx-identifier`, like the panel.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Your servers keep working.
+
 ## Kora Installer v0.8.6
 
 ### What is new

@@ -8,6 +8,23 @@ versions follow [SemVer](https://semver.org/).
 ## [0.8.6] - 2026-11-29
 
 The install wizard asks for your Cfx.re account up front, and servers installed from the panel on Linux no longer fail at "Register the background service".
+## [0.9.0] - 2026-11-29
+
+What Kora installs now comes from the txAdmin recipe, every install problem is listed at once with what to do about it, and force update tells you whether your kept-aside changes still fit.
+
+### Added
+- **The resource list comes from the recipe.** Kora reads `recipe.yaml` of the txAdminRecipe repository (its `# @kora` lines say each resource's id, kind, group, dependencies and conflicts) instead of a hard-coded list. A copy of the recipe is built into the installer for when GitHub cannot be reached; the screen then says so. Release pins (the exact commits of released versions) still come from the catalogue, joined by id. A resource without a pin installs from its `main` branch.
+- **Groups with dependencies and conflicts in the install picker.** Resources are shown by group (Framework, Gameplay, Standalone, Maps, Peds, Compatibility, Bridges, Tools). What a pick needs is ticked for you and locked while something needs it. Two resources that replace each other (`conflictsWith`) cannot be picked together: Kora says which two and asks you to untick one (panel, `kora install --resources` and the API).
+- **One list of everything that is not ready.** Before an install creates anything, Kora checks, together: GitHub sign-in (only when you fork), your Cfx.re account, the licence key, the database (installed, running, reachable, administrator login accepted, allowed to create a database and user), free disk space, and that it can write to the server folder (and the folders it made, when resuming). All problems are listed at once, each with the one thing to do (the exact command where there is one). Kora still never starts or installs a database for you except with `--db install`, and never changes ownership outside its own folders: it shows the `sudo chown` instead.
+- **Force update checks your kept-aside changes.** After `kora update --force` puts your changes aside, Kora looks (without touching any file, `git merge-tree`, git 2.38 or newer) whether they fit on the new version. If they do it says so and gives the `git stash pop` command; if they would clash it names the files and keeps the stash; with an older git it keeps the stash and says how to look at it. Nothing is ever popped for you. Bringing a stash back from the branches page now refuses a clashing stash before any file is changed.
+
+### Changed
+- **`kora install` needs your Cfx.re account**, like the panel: `--cfx-user <name>` or `--cfx-identifier fivem:<id>`. It becomes the txAdmin administrator.
+- **Cloning waits when GitHub says slow down.** A throttled clone (HTTP 429, or 403 with rate-limit wording) waits for the time GitHub gave in `Retry-After` (else 60 s, doubling to 15 min) and tries again, up to 5 times, saying "waiting N s" in the progress. A plain 403 (possibly a private repository) is retried once. Up to 4 resources are cloned at a time. Forks and fork syncs use the same schedule and also honour `Retry-After`.
+- Resource groups are now `framework, gameplay, standalone, maps, peds, compat, bridges, tools, creators`. The recipe uses the standalone shim repositories (not the archived `compat` repository) and `main` instead of `dev`.
+
+### Removed
+- Settings that nobody changed in `ForkConfig` (retry count, back-off times, polling time, batch size in API calls): they are constants now.
 
 ### Changed
 - **The install wizard needs your Cfx.re account.** The "Get set up" checklist has a third item, **Cfx.re account** (the account that signs in to txAdmin): type your forum.cfx.re username and press "Check and save", right on the checklist. The wizard's Cfx.re step is now required. "Skip: use a generated local admin" is gone, so a server installed from the panel always has your Cfx.re account as its txAdmin admin. `kora install` on the command line is unchanged.

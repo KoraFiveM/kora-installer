@@ -78,7 +78,7 @@ kora check
 note "$(printf '%s\n' "$OUT" | grep -i -A1 'containers' | head -n 3)"
 
 step "1. install in container mode (database container, no administrator rights)"
-kora install --name $NAME --dir "$D" --game-port $GAME_PORT --txadmin-port $TX_PORT --run-mode container --engine "$ENGINE" --db container --start -y
+kora install --cfx-identifier fivem:1 --name $NAME --dir "$D" --game-port $GAME_PORT --txadmin-port $TX_PORT --run-mode container --engine "$ENGINE" --db container --start -y
 assert_eq "install exits 0" 0 "$CODE"
 assert_not_contains "licence key never printed" "$OUT" "$FAKE_KEY"
 assert "the record exists" test -f "$D/kora-container.json"
@@ -230,7 +230,7 @@ step "10. a read-only root file system (reported, not enforced)"
 RO=boxro
 RO_DIR="$SMOKE_ROOT/ro"
 export KORA_CONTAINER_READ_ONLY=1
-kora install --name $RO --dir "$RO_DIR" --game-port $GAME_PORT --txadmin-port $TX_PORT --run-mode container --engine "$ENGINE" --db skip --start -y
+kora install --cfx-identifier fivem:1 --name $RO --dir "$RO_DIR" --game-port $GAME_PORT --txadmin-port $TX_PORT --run-mode container --engine "$ENGINE" --db skip --start -y
 if [ "$CODE" = 0 ] && wait_for "txAdmin (read-only root)" 180 txadmin_up; then
   echo "READ-ONLY ROOT: FXServer and txAdmin ran with --read-only (txAdmin answers)."
 else
