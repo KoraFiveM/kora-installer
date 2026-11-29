@@ -68,8 +68,10 @@ impl Facts {
     }
 }
 
+/// Not when no database is wanted, and not when a resumed install already made its database
+/// (`database.json`): the administrator login is not kept, so it cannot be asked for again.
 fn wants_database(req: &InstallRequest) -> bool {
-    !req.is_container() && !matches!(req.db, DbChoice::Skip | DbChoice::Container)
+    !req.is_container() && !matches!(req.db, DbChoice::Skip | DbChoice::Container) && !req.dir.join("database.json").is_file()
 }
 
 fn gather_db(req: &InstallRequest) -> DbFacts {
@@ -433,6 +435,12 @@ mod tests {
         assert!(one(&r, weak).unwrap().contains("--db-admin-user"), "schema rights");
         r.db = DbChoice::Skip;
         assert!(evaluate(&r, &Facts { db: wants_database(&r).then(DbFacts::default), ..Default::default() }).is_empty(), "no database wanted, nothing checked");
+        // A resumed install that already made its database is not asked for the administrator login again.
+        r.db = DbChoice::UseExisting;
+        assert!(wants_database(&r));
+        std::fs::create_dir_all(&r.dir).unwrap();
+        std::fs::write(r.dir.join("database.json"), "{}").unwrap();
+        assert!(!wants_database(&r));
     }
 
     #[test]
