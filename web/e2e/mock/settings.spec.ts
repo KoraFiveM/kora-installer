@@ -39,7 +39,10 @@ test.describe('Settings', () => {
   })
 
   test('remembered answers are forgotten one at a time', async ({ page, open }) => {
+    // The setup checklist saved the Cfx.re account (name and account are one answer, forgotten together).
     await open('/settings')
+    await expect(page.getByText('fivem:4465268')).toBeVisible()
+    await page.getByRole('button', { name: 'Forget Cfx.re account' }).click()
     await expect(page.getByText('Nothing is remembered yet.')).toBeVisible()
   })
 })

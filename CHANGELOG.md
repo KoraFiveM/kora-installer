@@ -5,6 +5,12 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The install wizard needs your Cfx.re account.** The "Get set up" checklist has a third item, **Cfx.re account** (the account that signs in to txAdmin): type your forum.cfx.re username and press "Check and save", right on the checklist. The wizard's Cfx.re step is now required. "Skip: use a generated local admin" is gone, so a server installed from the panel always has your Cfx.re account as its txAdmin admin. `kora install` on the command line is unchanged.
+
+### Fixed
+- Settings, "Remembered answers": the list was not valid HTML (each name and value sat one level too deep), which screen readers could read wrongly. Found by the accessibility checks once the list had something in it.
+
 ## [0.8.5] - 2026-11-29
 
 Sign-in links that work when another account on the computer also runs Kora, links that last 30 minutes and survive a restart, and Tailscale that says what is wrong.

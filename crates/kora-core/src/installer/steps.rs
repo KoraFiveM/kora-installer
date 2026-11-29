@@ -597,6 +597,7 @@ fn panel_folder_owner(_dir: &Path) -> Result<Option<String>> {
 }
 
 /// [`panel_folder_owner`] once the facts are known (tests give them by hand).
+#[cfg(any(unix, test))]
 fn service_owner_decision(caller: Option<u32>, owner: Option<u32>, dir: &Path, name_of: &dyn Fn(u32) -> Option<String>) -> Result<Option<String>> {
     let Some(uid) = caller.filter(|u| *u != 0) else { return Ok(None) };
     let Some(name) = name_of(uid).filter(|n| !n.is_empty() && n != "root") else {
