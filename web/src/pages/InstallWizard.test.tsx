@@ -8,7 +8,7 @@ import { installMock } from '@/api/mock'
 import { api } from '@/api/client'
 import type { InstallRequest, Meta } from '@/api/types'
 import { AlertsProvider } from '@/lib/app'
-import { renderApp } from '@/test/utils'
+import { renderApp, rememberCfxAccount } from '@/test/utils'
 import { ToolchainActions } from '@/components/ToolchainActions'
 
 // These tests are about the steps, not the setup checklist (SetupGate.test.tsx): treat Cfx and GitHub as set up.
@@ -43,7 +43,7 @@ async function defaultBody(): Promise<InstallRequest> {
   return {
     source: 'clone', versions: 'released', name: d.name, dir: d.dir, hostname: d.hostname, license_key: KEY, ports: d.ports, txadmin_public: false,
     artifact_url: null, game_build: null, resources: 'all', db: 'install_if_missing', service: true, firewall: true, github_owner: null,
-    dry_run: false, db_admin: null, start: true, cfx_identifier: null,
+    dry_run: false, db_admin: null, start: true, cfx_identifier: 'fivem:4465268',
     // A pasted key is saved by default (under "Main" when nothing is saved yet).
     save_license_key_as: 'Main',
   }
@@ -63,8 +63,9 @@ async function quickToReview(user: ReturnType<typeof userEvent.setup>) {
   await heading('Check and install')
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   installMock() // fresh fake data for every test
+  await rememberCfxAccount() // the setup checklist makes sure of it before the wizard opens
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -106,7 +107,7 @@ describe('Install wizard: the short path', () => {
 
     // 3. Check and install: every suggested answer, in plain words, each with Change.
     expect(await heading('Check and install')).toBeInTheDocument()
-    for (const text of [/Provided \(hidden\)/, "Kora's resources as they are (plain copies)", 'Released versions (stable)', want.name, want.dir, `Game ${want.ports.game}, txAdmin ${want.ports.txadmin}`, 'Recommended', 'Everything', 'Set up for me', 'Automatic', 'Open the game port', 'Yes', 'Not set. Kora makes a local admin with a generated password.']) {
+    for (const text of [/Provided \(hidden\)/, "Kora's resources as they are (plain copies)", 'Released versions (stable)', want.name, want.dir, `Game ${want.ports.game}, txAdmin ${want.ports.txadmin}`, 'Recommended', 'Everything', 'Set up for me', 'Automatic', 'Open the game port', 'Yes', 'JSixty (fivem:4465268). Remembered from your last install.']) {
       expect(screen.getByText(text)).toBeInTheDocument()
     }
     for (const row of ['Licence key', 'Resources come from', 'Versions', 'Name', 'Folder', 'Ports', 'FiveM server build', 'Resources', 'Database', 'Firewall', 'Background service', 'Sign in to txAdmin with your Cfx.re account']) {
@@ -138,9 +139,10 @@ describe('Install wizard: the short path', () => {
     expect(screen.getByText('Skip')).toBeInTheDocument()
     expect(screen.getByText('Not needed')).toBeInTheDocument()
 
-    // the optional Cfx.re account is one click away
+    // the Cfx.re account (remembered from the setup checklist) is one click away, and can be checked again
     await user.click(screen.getByRole('button', { name: 'Change Sign in to txAdmin with your Cfx.re account' }))
-    await user.type(await screen.findByLabelText('Cfx.re username'), 'JSixty')
+    await user.clear(await screen.findByLabelText('Cfx.re username'))
+    await user.type(screen.getByLabelText('Cfx.re username'), 'JSixty')
     await user.click(screen.getByRole('button', { name: 'Check' }))
     await screen.findByText(/Found JSixty/)
     await user.click(screen.getByRole('button', { name: 'Back to the summary' }))
@@ -233,7 +235,7 @@ describe('Install wizard: the short path', () => {
     expect(screen.getByLabelText('Server folder')).toHaveValue('/srv/games/old-one')
     await next(user)
     expect(await heading('Check and install')).toBeInTheDocument()
-    for (const text of ['old-one', '/srv/games/old-one', 'Old One', 'Game 30555, txAdmin 40555', '2 picked, plus what they need', 'Skip', 'Leave closed', 'No', 'fivem:99']) {
+    for (const text of ['old-one', '/srv/games/old-one', 'Old One', 'Game 30555, txAdmin 40555', '2 picked, plus what they need', 'Skip', 'Leave closed', 'No', 'fivem:99. Remembered from your last install.']) {
       expect(screen.getByText(text)).toBeInTheDocument()
     }
     await waitFor(() => expect(installButton()).toBeEnabled(), { timeout: 3000 })
@@ -347,6 +349,7 @@ describe('Install wizard: when a step fails', () => {
   /** Short path to the summary with this server name, then install. */
   async function installNamed(user: ReturnType<typeof userEvent.setup>, name: string, fixes = false) {
     installMock({ scenario: 'default', speed: 0 })
+    await rememberCfxAccount()
     renderApp(fixes ? <ToolchainActions><InstallWizard /></ToolchainActions> : <InstallWizard />, '/install')
     await user.type(await screen.findByLabelText('Licence key'), KEY)
     await next(user)
@@ -446,6 +449,7 @@ describe('Install wizard: an install that stopped', () => {
   it('shows ONE banner for it (not "continue" and "carry on" for the same install), with both ways forward', async () => {
     const user = userEvent.setup()
     installMock({ scenario: 'default', speed: 0 })
+    await rememberCfxAccount()
     renderApp(<InstallWizard />, '/install')
     await user.type(await screen.findByLabelText('Licence key'), KEY)
     await next(user)

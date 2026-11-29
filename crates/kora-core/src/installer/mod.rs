@@ -318,6 +318,12 @@ pub struct Created {
     /// The root-owned copy of the kora program the service runs (shared between servers).
     #[serde(default)]
     pub binary: Option<String>,
+    /// Linux, installed through Kora Panel's administrator service: the service runs as the person who
+    /// owns the server folder (`service_account`), and the folder was never handed to another account.
+    /// Hand-over and delete leave its ownership alone. (The person can edit this file: setting it only
+    /// ever stops root from changing owners, it never makes root do anything.)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub service_runs_as_owner: bool,
 }
 
 #[derive(Default)]

@@ -52,8 +52,11 @@ test.describe('saved licence keys', () => {
     await saveKey(page, 'Main', MAIN)
     await expect(page.getByText(/key ending 1111/).first()).toBeVisible()
     await page.getByRole('link', { name: 'Install new server' }).click()
-    // The key is saved; GitHub is the one thing left on the checklist. Signing in opens the wizard.
+    // The key is saved; the Cfx.re account and GitHub are left on the checklist. Finishing both opens the wizard.
     await expect(page.getByRole('heading', { name: 'Get set up' })).toBeVisible()
+    await expect(page.getByText('Still to do')).toHaveCount(2)
+    await page.getByLabel('Cfx.re username').fill('JSixty')
+    await page.getByRole('button', { name: 'Check and save' }).click()
     await expect(page.getByText('Still to do')).toHaveCount(1)
     await page.getByRole('button', { name: 'Sign in to GitHub' }).click()
     await expect(page.getByRole('heading', { name: 'Your licence key' })).toBeVisible({ timeout: 30_000 })

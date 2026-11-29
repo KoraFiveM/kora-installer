@@ -3,7 +3,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import InstallWizard from '../InstallWizard'
 import { installMock } from '@/api/mock'
-import { renderApp } from '@/test/utils'
+import { renderApp, rememberCfxAccount } from '@/test/utils'
 
 // These tests are about the steps, not the setup checklist (SetupGate.test.tsx): treat Cfx and GitHub as set up.
 vi.mock('@/pages/install/setup', () => ({ useSetup: () => ({ cfxReady: true, githubReady: true, blocked: false, settled: true }) }))
@@ -21,6 +21,7 @@ afterEach(() => vi.restoreAllMocks())
 
 async function toReview(user: ReturnType<typeof userEvent.setup>, scenario: 'service' | 'noservice', name: string) {
   installMock({ scenario, speed: 0 })
+  await rememberCfxAccount() // the setup checklist makes sure of it before the wizard opens
   renderApp(<InstallWizard />, '/install')
   await user.type(await screen.findByLabelText('Licence key'), KEY)
   await next(user)

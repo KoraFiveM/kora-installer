@@ -27,7 +27,7 @@ async function toCfxStep(user: ReturnType<typeof userEvent.setup>) {
   return () => user.click(screen.getByRole('button', { name: 'Back to the summary' }))
 }
 
-const UNCHECKED = 'Check the Cfx.re username, or clear the box to skip this step.'
+const UNCHECKED = 'Type your Cfx.re username and check it: that account signs in to txAdmin.'
 const installButton = () => screen.getByRole('button', { name: 'Install the server' })
 
 beforeEach(() => {
@@ -83,21 +83,14 @@ describe('Cfx.re account step', () => {
     expect(screen.getByText(UNCHECKED)).toBeInTheDocument()
   })
 
-  it('skips with a generated local admin: no identifier is sent', async () => {
+  it('cannot be skipped: without a checked account the server is not installed (no generated local admin)', async () => {
     const user = userEvent.setup()
-    const start = vi.spyOn(api.installs, 'start')
     const back = await toCfxStep(user)
-    await user.type(screen.getByLabelText('Cfx.re username'), 'JSixty')
-    await user.click(screen.getByRole('button', { name: 'Check' }))
-    await screen.findByText(/Found JSixty/)
-    await user.click(screen.getByRole('button', { name: /^Skip: use a generated local admin/ }))
-    expect(screen.getByLabelText('Cfx.re username')).toHaveValue('')
-    expect(screen.queryByText(/Found JSixty/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Skip/ })).toBeNull()
+    expect(screen.queryByText(/generated/)).toBeNull()
     await back()
-    expect(await screen.findByText('Not set. Kora makes a local admin with a generated password.')).toBeInTheDocument()
-    await waitFor(() => expect(installButton()).toBeEnabled(), { timeout: 3000 })
-    await user.click(installButton())
-    expect(start.mock.calls[0]?.[0].cfx_identifier).toBeNull()
-    start.mockRestore()
+    expect(await screen.findByText(UNCHECKED)).toHaveAttribute('role', 'alert')
+    expect(screen.getByText('Not set yet: check your Cfx.re username.')).toBeInTheDocument()
+    expect(installButton()).toBeDisabled()
   })
 })

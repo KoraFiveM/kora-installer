@@ -576,6 +576,43 @@ fn service_user_override() -> Option<String> {
     std::env::var("KORA_SERVICE_USER").ok().filter(|u| !u.is_empty() && u != "root")
 }
 
+/// In a child of Kora's administrator service working for a person (not root): that person's account,
+/// which the service runs as. The person comes from the service (`SUDO_UID`, set from the connection's
+/// `SO_PEERCRED` in an environment built from nothing), never from the request or the folder. `None`:
+/// not such a child (a root-run install keeps giving the folder to `kora-<name>`).
+#[cfg(unix)]
+fn panel_folder_owner(dir: &Path) -> Result<Option<String>> {
+    use std::os::unix::fs::MetadataExt;
+    if !crate::privsvc::paths::in_service() {
+        return Ok(None);
+    }
+    let caller = std::env::var("SUDO_UID").ok().and_then(|v| v.parse::<u32>().ok());
+    let owner = std::fs::symlink_metadata(dir).ok().map(|m| m.uid());
+    service_owner_decision(caller, owner, dir, &|uid| crate::userhome::lookup_account(uid).map(|a| a.name))
+}
+
+#[cfg(not(unix))]
+fn panel_folder_owner(_dir: &Path) -> Result<Option<String>> {
+    Ok(None)
+}
+
+/// [`panel_folder_owner`] once the facts are known (tests give them by hand).
+#[cfg(any(unix, test))]
+fn service_owner_decision(caller: Option<u32>, owner: Option<u32>, dir: &Path, name_of: &dyn Fn(u32) -> Option<String>) -> Result<Option<String>> {
+    let Some(uid) = caller.filter(|u| *u != 0) else { return Ok(None) };
+    let Some(name) = name_of(uid).filter(|n| !n.is_empty() && n != "root") else {
+        return err(format!("Kora's administrator service cannot find your account (uid {uid}), so it did not set up the background service."));
+    };
+    if owner != Some(uid) {
+        return err(format!(
+            "{} does not belong to you ({name}), so Kora will not run a server from it as you. Give it back to yourself with `sudo chown -R {name}: '{}'` and try again.",
+            dir.display(),
+            dir.display()
+        ));
+    }
+    Ok(Some(name))
+}
+
 /// The kora program a root-run job may execute (see `binary::choose_root_exe`): the recorded copy only
 /// when it really is Kora's root-owned pinned copy, else this program when it is safe, else a copy
 /// of it that has to be made first.
@@ -1344,10 +1381,15 @@ impl InstallStep {
         let svc_name = format!("kora-{}", slug(&ctx.req.name));
         let created = ctx.load_created();
 
-        // Which account runs the service?
+        // Which account runs the service? Through Kora Panel's administrator service on Linux: the
+        // person who asked (and owns the folder), so the folder stays theirs and the panel, which
+        // runs as them, can still write the install's records, the console, updates...
+        let panel_owner = if platform == SvcPlatform::Linux && service_user_override().is_none() { panel_folder_owner(&ctx.req.dir)? } else { None };
+        let runs_as_owner = panel_owner.is_some();
         let (account, create_account) = match (service_user_override(), platform) {
             (Some(u), _) => (u, false),
             (None, SvcPlatform::Windows) => (svc_name.clone(), false), // NT SERVICE\<service>, made with the service
+            (None, SvcPlatform::Linux) if runs_as_owner => (panel_owner.unwrap_or_default(), false),
             (None, SvcPlatform::Linux) => {
                 let expected = service::account::account_name(&slug(&ctx.req.name));
                 let (name, create, note) = linux_service_account(created.service_account.as_deref(), &expected, &rn, service::account::uid_min())?;
@@ -1427,7 +1469,8 @@ impl InstallStep {
         ctx.update_created(|c| {
             c.service_account = Some(account.clone());
             c.service_account_created |= create_account;
-            if c.dir_owner.is_none() {
+            c.service_runs_as_owner = runs_as_owner;
+            if c.dir_owner.is_none() && !runs_as_owner {
                 c.dir_owner = dir_owner;
             }
             if own_copy.is_some() {
@@ -1438,7 +1481,7 @@ impl InstallStep {
         super::check_dir_links(&ctx.req.dir)?;
         let unit = server.unit_path();
         ctx.update_created(|c| c.service_unit = Some(unit))?;
-        if platform == SvcPlatform::Linux {
+        if platform == SvcPlatform::Linux && !runs_as_owner {
             // Hand the server folder (and only it) to the server's own account, through open folder
             // handles: `chown -R <path>` would follow a link swapped in after the check above.
             let (uid, gid) = crate::userhome::account_ids(&account).ok_or_else(|| Problem::generic(format!("cannot find the account '{account}'")))?;
@@ -1942,6 +1985,27 @@ mod db_admin_tests {
         let r = FakeRunner::default();
         r.respond("id -u kora-srv", 0, "0\n");
         assert!(linux_service_account(None, "kora-srv", &r, 1000).unwrap_err().to_string().contains("root account"));
+    }
+
+    #[test]
+    fn through_the_panels_service_the_server_runs_as_the_person_who_owns_the_folder() {
+        let dir = Path::new("/home/jo/kora/srv");
+        let names = |uid: u32| match uid {
+            1000 => Some("jo".to_string()),
+            0 => Some("root".to_string()),
+            _ => None,
+        };
+        // The caller owns the folder: the service runs as them (no kora-<name> account, no chown).
+        assert_eq!(service_owner_decision(Some(1000), Some(1000), dir, &names).unwrap(), Some("jo".into()));
+        // Root (or no caller known): the root-run install, unchanged.
+        assert_eq!(service_owner_decision(Some(0), Some(1000), dir, &names).unwrap(), None);
+        assert_eq!(service_owner_decision(None, Some(1000), dir, &names).unwrap(), None);
+        // The folder is someone else's (for example handed to kora-srv by an older Kora): refused, with the fix.
+        let e = service_owner_decision(Some(1000), Some(996), dir, &names).unwrap_err().to_string();
+        assert!(e.contains("does not belong to you") && e.contains("sudo chown -R jo: '/home/jo/kora/srv'"), "{e}");
+        assert!(service_owner_decision(Some(1000), None, dir, &names).is_err());
+        // A caller without an account name: refused.
+        assert!(service_owner_decision(Some(1234), Some(1234), dir, &names).unwrap_err().to_string().contains("cannot find your account"));
     }
 }
 

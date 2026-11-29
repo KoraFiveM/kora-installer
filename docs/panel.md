@@ -333,7 +333,12 @@ On disk: `kora-server.json` and `servers.json` gain optional `source` and `versi
 
 ## 5. Installing a server (the wizard)
 
-"Install a server" walks through the install steps (`kora install` with options does the same without asking):
+"Install a server" walks through the install steps (`kora install` with options does the same without asking).
+
+For an administrator, the wizard first shows a **Get set up** checklist until three things are done, each finished right
+there: a saved Cfx.re licence key, your Cfx.re account (the txAdmin admin; type your forum.cfx.re username and press
+"Check and save"), and a GitHub sign-in. Only the wizard waits: every other page, and adding a server that already
+exists, stay open.
 
 1. **Where the resources come from:** *Use Kora's resources as they are* (plain clones, no GitHub account needed) or *Make my own copies on GitHub so I can change them* (forks, then: your personal account, or an organisation you belong to).
    **Which versions:** *Released versions* (recommended, stable) or *Latest changes* (the main branch). It starts as released for clones and latest for your own copies, and can be changed later on the Resources tab.
@@ -349,9 +354,9 @@ On disk: `kora-server.json` and `servers.json` gain optional `source` and `versi
    default (under a name you can change, "Main" at first) so next time you only pick it; untick "Save this key" to use it
    once. Kora only ever shows the last 4 characters of a key. Roles other than admin can only pick a saved key.
 9. **Your Cfx.re account:** type your Cfx.re username and press "Check". Kora asks forum.cfx.re (only the username is sent)
-   which account owns it, and that account becomes the txAdmin admin, so you sign in to txAdmin with Cfx.re. Leave it
-   empty to skip: Kora then creates a local txAdmin admin with a generated password saved in the server folder. After
-   the first time Kora remembers your name (and, when you make your own copies, your GitHub owner) and fills them in; change them
+   which account owns it, and that account becomes the txAdmin admin, so you sign in to txAdmin with Cfx.re. It is
+   required (filled in from the setup checklist): the wizard no longer installs with a generated local txAdmin admin.
+   Kora remembers your name (and, when you make your own copies, your GitHub owner) and fills them in; change them
    on that page, or forget them in Settings.
 10. **GitHub** (only when making your own copies): sign in with a short code, then choose *My personal account (<login>)* or *An organisation I belong to* and which one.
 11. **Review and install.** Kora shows a dry-run plan first, then the install with live progress.

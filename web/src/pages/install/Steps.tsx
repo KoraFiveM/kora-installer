@@ -391,10 +391,8 @@ export function CfxStep({ f, set }: StepProps) {
         {found && <Alert tone="success">{found.username ? t('install.steps.foundUsernameIdentifierAccount', { username: found.username, identifier: found.identifier }) : t('install.steps.keptFromEarlierAnswers', { identifier: found.identifier })}</Alert>}
         {found && f.cfxRemembered && <p className="text-xs text-muted-foreground">{t('install.steps.rememberedFromLastInstall')}</p>}
         {failure && <Alert tone="danger">{failure}</Alert>}
-        {!found && !failure && !name && <p className="text-sm text-muted-foreground">{t('install.steps.withoutKoraCreatesLocal')}</p>}
       </div>
       <ErrorNotice error={err} />
-      <Button disabled={!f.cfxUsername && !found} onClick={() => edit('')}>{t('install.steps.skipUseGeneratedLocal')}</Button>
     </div>
   )
 }
