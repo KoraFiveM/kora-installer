@@ -149,8 +149,8 @@ impl Cloner for GitCloner<'_> {
         let res = match (item.fork, fork, &item.commit) {
             (true, Some(fork), _) => git::clone_from_fork(self.0, fork, &item.repo, partial, Some(&item.branch)),
             (true, None, _) => return Err("this development server has no GitHub fork recorded for this resource".into()),
-            (false, _, Some(c)) => git::clone_pinned(self.0, &item.repo, c, partial),
-            (false, _, None) => git::clone_default_head(self.0, &item.repo, partial),
+            (false, _, Some(c)) => git::clone_pinned(self.0, &item.repo, c, partial, &|_, _| {}),
+            (false, _, None) => git::clone_default_head(self.0, &item.repo, partial, &|_, _| {}),
         };
         res.map_err(Problem::from)
     }

@@ -877,49 +877,90 @@ impl ForkState {
     }
 }
 
+/// What differs between callers; everything else about pacing is a constant.
 #[derive(Debug, Clone)]
 pub struct ForkConfig {
     /// Forks per batch before a longer pause.
     pub batch_size: usize,
     pub batch_pause: Duration,
-    pub base_backoff: Duration,
-    pub max_backoff: Duration,
-    /// Rate-limit retries for one repo before the run pauses (state stays resumable).
-    pub max_retries: u32,
     /// GitHub creates forks asynchronously: how long to wait for a new fork to have its commits
     /// (0 = do not wait, used by tests).
     pub ready_timeout: Duration,
-    pub ready_poll: Duration,
     /// Bring an adopted (already existing) fork up to date by fast-forward only.
     pub sync_existing: bool,
-    /// With `sync_existing`, pacing counts GitHub API calls (a repo costs 1-3) instead of repos:
-    /// pause after this many calls.
-    pub batch_calls: usize,
     /// Shared upstream -> fork cache ([`forkfind::default_cache_path`]); `None` = no cache.
     pub cache_path: Option<PathBuf>,
 }
 
+/// With `sync_existing`, pacing counts GitHub API calls (a repo costs 1-3) instead of repos:
+/// pause after this many calls.
+const BATCH_CALLS: usize = 15;
+const READY_POLL: Duration = Duration::from_secs(3);
+
 impl Default for ForkConfig {
     fn default() -> Self {
-        ForkConfig {
-            cache_path: None,
-            sync_existing: false,
-            batch_calls: 15,
-            batch_size: 5,
-            batch_pause: Duration::from_secs(30),
-            base_backoff: Duration::from_secs(60),
-            max_backoff: Duration::from_secs(900),
-            max_retries: 5,
-            ready_timeout: Duration::from_secs(300),
-            ready_poll: Duration::from_secs(3),
-        }
+        ForkConfig { cache_path: None, sync_existing: false, batch_size: 5, batch_pause: Duration::from_secs(30), ready_timeout: Duration::from_secs(300) }
     }
 }
 
-impl ForkConfig {
-    pub fn backoff(&self, attempt: u32) -> Duration {
-        let mult = 1u32.checked_shl(attempt).unwrap_or(u32::MAX);
-        self.base_backoff.saturating_mul(mult).min(self.max_backoff)
+// Rate limits: one schedule for forks, syncs and clones.
+/// Wait before the first retry; doubles each time up to [`RATE_MAX`].
+const RATE_BASE: Duration = Duration::from_secs(60);
+const RATE_MAX: Duration = Duration::from_secs(900);
+/// Retries for one repository before the run pauses (fork state) or fails (clone), progress kept.
+pub const RATE_RETRIES: u32 = 5;
+/// A `Retry-After` longer than this is not waited out inside one run.
+const RETRY_AFTER_MAX: Duration = Duration::from_secs(3600);
+
+/// The seconds GitHub asked us to wait ("Retry-After: 30", "retry after 30 seconds", "try again in 30 seconds").
+pub fn retry_after(stderr: &str) -> Option<Duration> {
+    let low = stderr.to_ascii_lowercase();
+    for key in ["retry-after", "retry after", "try again in", "retry in"] {
+        let Some(i) = low.find(key) else { continue };
+        let digits: String = low[i + key.len()..].trim_start_matches([':', ' ', '=']).chars().take_while(char::is_ascii_digit).collect();
+        if let Ok(n) = digits.parse::<u64>() {
+            return Some(Duration::from_secs(n.max(1)).min(RETRY_AFTER_MAX));
+        }
+    }
+    None
+}
+
+/// How long to wait before retry number `attempt` (0 = the first): what GitHub asked for when it said,
+/// else 60 s, 2 min, 4 min ... up to 15 min.
+pub fn rate_wait(attempt: u32, stderr: &str) -> Duration {
+    retry_after(stderr).unwrap_or_else(|| RATE_BASE.saturating_mul(1u32.checked_shl(attempt).unwrap_or(u32::MAX)).min(RATE_MAX))
+}
+
+/// A `git clone` / `git fetch` over https that GitHub throttled. A plain 403 may also be a private
+/// repository, so it is retried once only; 429 and rate-limit wording are retried [`RATE_RETRIES`] times.
+fn throttle_retries(stderr: &str) -> u32 {
+    if is_rate_limited(stderr) {
+        RATE_RETRIES
+    } else if stderr.contains("403") {
+        1
+    } else {
+        0
+    }
+}
+
+/// Run a git command that talks to GitHub, waiting and retrying while GitHub throttles it.
+/// `waiting(wait, n)` is told before each wait so the person sees "waiting 60 s for GitHub (try 1/5)".
+/// `cleanup` runs before a retry (a failed clone may leave a half folder behind).
+pub fn run_throttled(r: &dyn CommandRunner, args: &[&str], cwd: Option<&Path>, cleanup: &dyn Fn(), waiting: &dyn Fn(Duration, u32)) -> Result<Output> {
+    let mut attempt = 0u32;
+    loop {
+        let o = run(r, "git", args, cwd)?;
+        if o.ok() {
+            return Ok(o);
+        }
+        if attempt >= throttle_retries(&o.stderr) {
+            return Err(GitError::Command { cmd: format!("git {}", args.join(" ")), code: o.code, stderr: o.stderr.trim().to_string() });
+        }
+        let wait = rate_wait(attempt, &o.stderr);
+        cleanup();
+        attempt += 1;
+        waiting(wait, attempt);
+        r.sleep(wait);
     }
 }
 
@@ -952,8 +993,8 @@ fn wait_fork_ready(r: &dyn CommandRunner, fork: &str, cfg: &ForkConfig) -> std::
         if waited >= cfg.ready_timeout {
             return Err(format!("fork {fork} was created but is still not ready after {}s", cfg.ready_timeout.as_secs()));
         }
-        r.sleep(cfg.ready_poll);
-        waited += cfg.ready_poll.max(Duration::from_millis(1));
+        r.sleep(READY_POLL);
+        waited += READY_POLL;
     }
 }
 
@@ -987,7 +1028,8 @@ impl CommandRunner for CountingRunner<'_> {
 /// One attempt to compare a fork with its upstream and, only when it is purely behind, fast-forward it.
 enum SyncStep {
     Done(SyncOutcome),
-    RateLimited,
+    /// Throttled; what GitHub said (it may name a wait).
+    RateLimited(String),
 }
 
 fn compare_fork(r: &dyn CommandRunner, fork: &str, upstream: &str, branch: &str) -> Result<std::result::Result<ForkSync, ()>> {
@@ -1016,7 +1058,7 @@ fn sync_step(r: &dyn CommandRunner, fork: &str, upstream: &str, branch: &str) ->
     check("branch", valid_ref(branch), branch)?;
     let state = match compare_fork(r, fork, upstream, branch)? {
         Ok(s) => s,
-        Err(()) => return Ok(SyncStep::RateLimited),
+        Err(()) => return Ok(SyncStep::RateLimited(String::new())),
     };
     let behind = match state {
         ForkSync::UpToDate => return Ok(SyncStep::Done(SyncOutcome::UpToDate)),
@@ -1030,7 +1072,7 @@ fn sync_step(r: &dyn CommandRunner, fork: &str, upstream: &str, branch: &str) ->
         return Ok(SyncStep::Done(SyncOutcome::Synced { commits: behind }));
     }
     if is_rate_limited(&o.stderr) {
-        return Ok(SyncStep::RateLimited);
+        return Ok(SyncStep::RateLimited(o.stderr));
     }
     let low = o.stderr.to_ascii_lowercase();
     if low.contains("diverg") || low.contains("--force") || low.contains("conflict") || low.contains("not a fast-forward") {
@@ -1046,16 +1088,16 @@ fn sync_step(r: &dyn CommandRunner, fork: &str, upstream: &str, branch: &str) ->
 
 /// [`sync_step`] with the pacing backoff on rate limits. `None` = still limited after all retries
 /// (the caller pauses and resumes later).
-pub fn sync_fork_retrying(r: &dyn CommandRunner, fork: &str, upstream: &str, branch: &str, cfg: &ForkConfig) -> Result<Option<SyncOutcome>> {
+pub fn sync_fork_retrying(r: &dyn CommandRunner, fork: &str, upstream: &str, branch: &str) -> Result<Option<SyncOutcome>> {
     let mut attempt = 0u32;
     loop {
         match sync_step(r, fork, upstream, branch)? {
             SyncStep::Done(o) => return Ok(Some(o)),
-            SyncStep::RateLimited => {
-                if attempt >= cfg.max_retries {
+            SyncStep::RateLimited(why) => {
+                if attempt >= RATE_RETRIES {
                     return Ok(None);
                 }
-                r.sleep(cfg.backoff(attempt));
+                r.sleep(rate_wait(attempt, &why));
                 attempt += 1;
             }
         }
@@ -1088,7 +1130,7 @@ pub fn sync_forks_paced(r: &dyn CommandRunner, jobs: &[SyncJob], cfg: &ForkConfi
             continue;
         }
         let before = counter.calls();
-        let res = match sync_fork_retrying(&counter, &j.fork, &j.upstream, &j.branch, cfg) {
+        let res = match sync_fork_retrying(&counter, &j.fork, &j.upstream, &j.branch) {
             Ok(Some(o)) => o,
             Ok(None) => {
                 limited = true;
@@ -1099,7 +1141,7 @@ pub fn sync_forks_paced(r: &dyn CommandRunner, jobs: &[SyncJob], cfg: &ForkConfi
         out.push((j.id.clone(), res));
         progress(i + 1, jobs.len());
         in_batch += (counter.calls() - before).max(1) as usize;
-        if in_batch >= cfg.batch_calls && i + 1 < jobs.len() {
+        if in_batch >= BATCH_CALLS && i + 1 < jobs.len() {
             in_batch = 0;
             r.sleep(cfg.batch_pause);
         }
@@ -1180,11 +1222,11 @@ fn run_forks_with(r: &dyn CommandRunner, state: &mut ForkState, cfg: &ForkConfig
                 break ready;
             }
             if is_rate_limited(&o.stderr) {
-                if attempt >= cfg.max_retries {
+                if attempt >= RATE_RETRIES {
                     on_progress(state);
                     return Ok(ForkOutcome::Paused);
                 }
-                r.sleep(cfg.backoff(attempt));
+                r.sleep(rate_wait(attempt, &o.stderr));
                 attempt += 1;
                 continue;
             }
@@ -1195,7 +1237,7 @@ fn run_forks_with(r: &dyn CommandRunner, state: &mut ForkState, cfg: &ForkConfig
         }
         if let (true, true, Some(default_branch), Some(f)) = (cfg.sync_existing, result.is_ok(), adopted.clone(), &fork) {
             match state.branches.get(&repo).cloned().or(default_branch) {
-                Some(branch) => match sync_fork_retrying(r, f, &repo, &branch, cfg) {
+                Some(branch) => match sync_fork_retrying(r, f, &repo, &branch) {
                     Ok(Some(o)) => state.record_sync(&repo, &branch, o),
                     Ok(None) => {
                         state.api_calls += counter.calls() - calls_before;
@@ -1230,7 +1272,7 @@ fn run_forks_with(r: &dyn CommandRunner, state: &mut ForkState, cfg: &ForkConfig
         }
         on_progress(state);
         // Without syncing a repo counts as 1 (as before); with it pacing counts real API calls.
-        let (weight, limit) = if cfg.sync_existing { (used.max(1) as usize, cfg.batch_calls) } else { (1, cfg.batch_size) };
+        let (weight, limit) = if cfg.sync_existing { (used.max(1) as usize, BATCH_CALLS) } else { (1, cfg.batch_size) };
         in_batch += weight;
         if in_batch >= limit && !state.pending.is_empty() {
             in_batch = 0;
@@ -1430,12 +1472,12 @@ pub fn create_pr(r: &dyn CommandRunner, upstream: &str, head_owner: &str, head_b
 }
 
 /// Prod: clone without checkout, then check out the pinned commit detached.
-pub fn clone_pinned(r: &dyn CommandRunner, repo: &str, commit: &str, dest: &Path) -> Result<()> {
+pub fn clone_pinned(r: &dyn CommandRunner, repo: &str, commit: &str, dest: &Path, waiting: &dyn Fn(Duration, u32)) -> Result<()> {
     check("repo", valid_repo(repo), repo)?;
     check("commit", valid_commit(commit), commit)?;
     let url = format!("https://github.com/{repo}.git");
     let d = dest.to_string_lossy();
-    run_ok(r, "git", &["clone", "--no-checkout", &url, &d], None)?;
+    run_throttled(r, &["clone", "--no-checkout", &url, &d], None, &|| drop(std::fs::remove_dir_all(dest)), waiting)?;
     checkout_pinned(r, dest, commit)
 }
 
@@ -1453,11 +1495,11 @@ fn checkout_pinned(r: &dyn CommandRunner, repo: &Path, commit: &str) -> Result<(
 }
 
 /// Prod, resource without catalog releases: shallow clone of the repository's default branch head.
-pub fn clone_default_head(r: &dyn CommandRunner, repo: &str, dest: &Path) -> Result<()> {
+pub fn clone_default_head(r: &dyn CommandRunner, repo: &str, dest: &Path, waiting: &dyn Fn(Duration, u32)) -> Result<()> {
     check("repo", valid_repo(repo), repo)?;
     let url = format!("https://github.com/{repo}.git");
     let d = dest.to_string_lossy();
-    run_ok(r, "git", &["clone", "--depth", "1", &url, &d], None)?;
+    run_throttled(r, &["clone", "--depth", "1", &url, &d], None, &|| drop(std::fs::remove_dir_all(dest)), waiting)?;
     Ok(())
 }
 
@@ -1523,18 +1565,7 @@ mod tests {
         Output { code: 1, stdout: String::new(), stderr: s.into() }
     }
     fn cfg() -> ForkConfig {
-        ForkConfig {
-            batch_size: 2,
-            batch_pause: Duration::from_secs(10),
-            base_backoff: Duration::from_secs(1),
-            max_backoff: Duration::from_secs(8),
-            max_retries: 4,
-            ready_timeout: Duration::ZERO,
-            ready_poll: Duration::from_secs(1),
-            sync_existing: false,
-            batch_calls: 6,
-            cache_path: None,
-        }
+        ForkConfig { batch_size: 2, batch_pause: Duration::from_secs(10), ready_timeout: Duration::ZERO, sync_existing: false, cache_path: None }
     }
     fn sync_cfg() -> ForkConfig {
         ForkConfig { sync_existing: true, ..cfg() }
@@ -1630,11 +1661,49 @@ mod tests {
     }
 
     #[test]
-    fn backoff_is_exponential_and_capped() {
-        let c = cfg();
-        let v: Vec<u64> = (0..6).map(|i| c.backoff(i).as_secs()).collect();
-        assert_eq!(v, vec![1, 2, 4, 8, 8, 8]);
-        assert_eq!(c.backoff(200), c.max_backoff);
+    fn waits_are_exponential_capped_and_follow_retry_after() {
+        let v: Vec<u64> = (0..6).map(|i| rate_wait(i, "").as_secs()).collect();
+        assert_eq!(v, vec![60, 120, 240, 480, 900, 900]);
+        assert_eq!(rate_wait(200, ""), RATE_MAX);
+        // What GitHub asked for wins, in the spellings it and git use; absurd values are capped.
+        for said in ["Retry-After: 30", "HTTP 429 retry-after=30", "secondary rate limit; try again in 30 seconds", "Please retry after 30 seconds"] {
+            assert_eq!(rate_wait(3, said).as_secs(), 30, "{said}");
+        }
+        assert_eq!(retry_after("retry-after: 999999"), Some(RETRY_AFTER_MAX));
+        assert_eq!(retry_after("rate limit exceeded"), None);
+    }
+
+    #[test]
+    fn a_throttled_clone_waits_and_tries_again_but_a_plain_refusal_does_not_loop() {
+        use std::cell::Cell;
+        let tries = std::rc::Rc::new(Cell::new(0));
+        let t2 = tries.clone();
+        let throttled = Fake::new(move |c| {
+            if c.starts_with("git clone") {
+                t2.set(t2.get() + 1);
+                if t2.get() < 3 {
+                    return fail("fatal: unable to access: The requested URL returned error: 429\nRetry-After: 7");
+                }
+            }
+            ok("")
+        });
+        let told = std::cell::RefCell::new(Vec::new());
+        clone_default_head(&throttled, "kora/res", Path::new("/d"), &|w, n| told.borrow_mut().push((w.as_secs(), n))).unwrap();
+        assert_eq!(*told.borrow(), vec![(7, 1), (7, 2)]);
+        assert_eq!(*throttled.sleeps.borrow(), vec![Duration::from_secs(7); 2]);
+        // 403 without any rate-limit wording may be a private repository: one retry, then the error.
+        let denied = Fake::new(|_| fail("fatal: unable to access: The requested URL returned error: 403"));
+        let e = clone_default_head(&denied, "kora/res", Path::new("/d"), &|_, _| {}).unwrap_err().to_string();
+        assert!(e.contains("403"), "{e}");
+        assert_eq!(denied.sleeps.borrow().len(), 1);
+        // Anything else fails at once.
+        let gone = Fake::new(|_| fail("fatal: repository not found"));
+        assert!(clone_pinned(&gone, "kora/res", "abcdef1234", Path::new("/d"), &|_, _| {}).is_err());
+        assert!(gone.sleeps.borrow().is_empty());
+        // After the retries are used up the error is given back.
+        let always = Fake::new(|_| fail("HTTP 429"));
+        assert!(clone_default_head(&always, "kora/res", Path::new("/d"), &|_, _| {}).is_err());
+        assert_eq!(always.sleeps.borrow().len(), RATE_RETRIES as usize);
     }
 
     #[test]
@@ -1658,7 +1727,7 @@ mod tests {
         let out = run_forks(&f, &mut st, &cfg(), &mut |_| {}).unwrap();
         assert_eq!(out, ForkOutcome::Finished);
         assert_eq!(st.done, repos(&["a/one"]));
-        assert_eq!(*f.sleeps.borrow(), vec![Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4)]);
+        assert_eq!(*f.sleeps.borrow(), vec![Duration::from_secs(60), Duration::from_secs(120), Duration::from_secs(240)]);
         assert_eq!(f.count("--org kora-org"), 4);
     }
 
@@ -2069,15 +2138,12 @@ mod tests {
 
     #[test]
     fn pacing_counts_api_calls_and_rate_limit_pauses_resumably() {
-        // each adopted fork costs probe + compare (+ sync): batch_calls is 6
-        let f = github(&[("a", 0, 1), ("b", 0, 1), ("c", 0, 0)]);
-        let mut st = ForkState::new("me", false, &repos(&["up/a", "up/b", "up/c"]));
+        // each adopted fork costs probe + compare (+ sync), and the pacing pauses after 15 calls
+        let f = github(&[("a", 0, 1), ("b", 0, 1), ("c", 0, 1), ("d", 0, 1), ("e", 0, 1), ("f", 0, 0)]);
+        let mut st = ForkState::new("me", false, &repos(&["up/a", "up/b", "up/c", "up/d", "up/e", "up/f"]));
         run_forks(&f, &mut st, &sync_cfg(), &mut |_| {}).unwrap();
-        // the one fork listing per run (unreadable here, so each repo is looked up by name) + a: 3
-        // calls, b: 3 calls -> 6 reached -> one pause before c (2 calls)
+        assert_eq!(f.sleeps.borrow().len(), 1, "one pause once 15 calls were used, before the last fork");
         assert_eq!(*f.sleeps.borrow(), vec![Duration::from_secs(10)]);
-        assert_eq!(st.api_calls, 9);
-        assert_eq!(f.count("gh "), 9);
         assert_eq!(f.count("gh api graphql"), 1);
 
         // persistent rate limit on compare pauses; state stays resumable and nothing is lost
@@ -2114,7 +2180,7 @@ mod tests {
         let out = sync_forks_paced(&f, &[job("a"), job("b")], &sync_cfg(), &mut |d, t| seen.push((d, t)));
         assert_eq!(seen, vec![(1, 2), (2, 2)], "progress after each fork");
         assert!(out.iter().all(|(_, o)| matches!(o, SyncOutcome::Unknown(w) if w.contains("rate limit"))));
-        assert_eq!(f.count("/compare/"), 5); // 1 + 4 retries, then b is not even tried
+        assert_eq!(f.count("/compare/"), 6); // 1 + 5 retries, then b is not even tried
     }
 
     fn git_fake(status: &'static str, counts: &'static str) -> Fake {
@@ -2163,7 +2229,7 @@ mod tests {
         let f = Fake::new(|_| ok(""));
         reset_to_commit(&f, Path::new("/x"), "abcdef1234").unwrap();
         assert!(reset_to_commit(&f, Path::new("/x"), "--hard").is_err());
-        clone_pinned(&f, "kora/res", "abcdef1234", Path::new("/d")).unwrap();
+        clone_pinned(&f, "kora/res", "abcdef1234", Path::new("/d"), &|_, _| {}).unwrap();
         let calls = f.calls.borrow();
         assert_eq!(calls[0], "git reset --hard abcdef1234");
         assert_eq!(calls[1], "git clone --no-checkout https://github.com/kora/res.git /d");

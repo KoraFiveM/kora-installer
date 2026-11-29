@@ -278,6 +278,9 @@ impl GitOps for PinnedGit<'_> {
     fn stash(&self, repo: &Path, message: &str) -> GitResult<()> {
         self.0.stash(repo, message)
     }
+    fn stash_fit(&self, repo: &Path) -> crate::git::branches::StashFit {
+        self.0.stash_fit(repo)
+    }
     fn current_branch(&self, repo: &Path) -> GitResult<Option<String>> {
         self.0.current_branch(repo)
     }
@@ -762,7 +765,8 @@ pub fn apply_with_hints(
     let changed: Vec<String> = report.updated.iter().map(|u| u.id.clone()).collect();
     crate::resourcestate::mark_changed(&server.dir, &changed, "updated");
     report.notes = selection_notes(&sel, catalog_note);
-    report.notes.extend(stashed.iter().map(|(rid, path)| stash_note(rid, path, &id)));
+    // After the update: can each stash go back on top of the new version? Offered (never done for the person) only if so.
+    report.notes.extend(stashed.iter().map(|(rid, path)| stash_note(rid, path, &id, &g.stash_fit(path))));
     if server.versions() == Versions::Released && !report.updated.is_empty() {
         let moved: Vec<(String, String)> = report.updated.iter().map(|u| (u.id.clone(), u.to.clone())).collect();
         if let Err(m) = record_commits(server, &moved) {
@@ -858,8 +862,18 @@ fn stash_forced(g: &dyn GitOps, plan: &mut UpdatePlan, forced: &[String], restar
     stashed
 }
 
-fn stash_note(id: &str, path: &Path, snapshot: &str) -> String {
-    format!("{id}: your uncommitted changes were put aside before updating (git stash, \"kora force update {snapshot}\"); to get them back run `git stash pop` in {}", path.display())
+fn stash_note(id: &str, path: &Path, snapshot: &str, fit: &crate::git::branches::StashFit) -> String {
+    use crate::git::branches::StashFit;
+    let dir = path.display();
+    let head = format!("{id}: your uncommitted changes were put aside before updating (git stash, \"kora force update {snapshot}\")");
+    match fit {
+        StashFit::Clean => format!("{head}. They fit on top of the new version: to get them back run `git stash pop` in {dir}."),
+        StashFit::Conflicts(files) => format!(
+            "{head}, and they would clash with the new version ({}). They stay kept aside and nothing was changed. Look at them with `git stash show -p` in {dir}, then copy over what you still need by hand.",
+            files.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
+        ),
+        StashFit::Unknown(why) => format!("{head}. Kora could not check whether they fit on the new version ({why}), so they stay kept aside. Look at them with `git stash show -p` in {dir}; `git stash pop` brings them back."),
+    }
 }
 
 /// Status after a run: what is still waiting, what needs a person, and the release to announce while something is left.

@@ -638,6 +638,65 @@ pub(crate) fn current(r: &dyn CommandRunner, repo: &Path) -> super::Result<Optio
 // Stashes
 // ---------------------------------------------------------------------------------------------
 
+/// Would `git stash apply` of `reference` (for example `stash@{0}`) go through on top of the checkout, without
+/// touching any file? A three-way merge in memory (`git merge-tree`, git 2.38 or newer) of the stash against the
+/// commit it was made on, plus a check that none of its untracked files now exists in the checkout.
+pub fn stash_fit(r: &dyn CommandRunner, repo: &Path, reference: &str) -> StashFit {
+    let Ok(v) = r.run("git", &["--version"], Some(repo)) else { return StashFit::Unknown("git could not be run".into()) };
+    if !git_at_least(&v.stdout, (2, 38)) {
+        return StashFit::Unknown(format!("this git ({}) is older than 2.38, which the check needs", v.stdout.trim().trim_start_matches("git version ")));
+    }
+    let base = format!("{reference}^1");
+    let merge = r.run("git", &["merge-tree", "--write-tree", "--name-only", "--no-messages", &format!("--merge-base={base}"), "HEAD", reference], Some(repo));
+    let o = match merge {
+        Ok(o) => o,
+        Err(e) => return StashFit::Unknown(e.to_string()),
+    };
+    let mut clashes: Vec<String> = match o.code {
+        0 => Vec::new(),
+        // Conflict: the first line is the (unusable) tree, then the files that conflict.
+        1 => o.stdout.lines().skip(1).map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect(),
+        _ => return StashFit::Unknown(first_lines(&o)),
+    };
+    // Files the stash kept as untracked: applying fails when the new version has the same path.
+    let untracked = r.run("git", &["ls-tree", "-r", "--name-only", &format!("{reference}^3")], Some(repo));
+    if let Some(u) = untracked.ok().filter(|u| u.ok()) {
+        for f in u.stdout.lines().filter(|f| !f.is_empty()) {
+            let there = r.run("git", &["cat-file", "-e", &format!("HEAD:{f}")], Some(repo));
+            if there.is_ok_and(|t| t.ok()) {
+                clashes.push(f.to_string());
+            }
+        }
+    }
+    if clashes.is_empty() && o.code == 1 {
+        clashes.push("(a file)".into());
+    }
+    if clashes.is_empty() {
+        StashFit::Clean
+    } else {
+        clashes.sort();
+        clashes.dedup();
+        StashFit::Conflicts(clashes)
+    }
+}
+
+/// Result of [`stash_fit`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StashFit {
+    /// The kept-aside changes apply cleanly on top of what is checked out.
+    Clean,
+    /// These files would clash.
+    Conflicts(Vec<String>),
+    /// Could not tell (old git, or git failed); the reason.
+    Unknown(String),
+}
+
+pub(crate) fn git_at_least(version_line: &str, min: (u32, u32)) -> bool {
+    let v = version_line.trim().trim_start_matches("git version ");
+    let mut p = v.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).map(|s| s.parse::<u32>().unwrap_or(0));
+    (p.next().unwrap_or(0), p.next().unwrap_or(0)) >= min
+}
+
 /// Bring a set of kept-aside changes back. Needs a clean folder; a conflict leaves everything as it was (the set stays kept).
 /// The stash is NOT deleted: it stays in the list so nothing can be lost.
 pub fn restore_stash(r: &dyn CommandRunner, repo: &Path, default_branch: &str, index: u32) -> PResult<Outcome> {
@@ -652,15 +711,16 @@ pub fn restore_stash(r: &dyn CommandRunner, repo: &Path, default_branch: &str, i
         return Err(Problem::new(codes::STASH_GONE, "Those kept-aside changes are not there any more."));
     };
     let reference = format!("stash@{{{index}}}");
+    // Look first: a stash that would clash is refused before any file is touched.
+    if let StashFit::Conflicts(files) = stash_fit(r, repo, &reference) {
+        return Err(stash_conflict(&reference, files.join(", ")));
+    }
     let o = pr(run(r, "git", &["stash", "apply", &reference], Some(repo)))?;
     if !o.ok() {
         // Conflicts: put the folder back exactly as it was (it was clean), keep the stash.
         let _ = run(r, "git", &["reset", "--hard"], Some(repo));
         let _ = run(r, "git", &["clean", "-fd"], Some(repo));
-        return Err(Problem::new(codes::STASH_CONFLICT, "Your kept-aside changes don't fit on top of this version (they touch the same lines). Nothing was changed, and they are still kept aside.")
-            .with_details(first_lines(&o))
-            .with_action(Action::show_command(&["git", "stash", "show", "-p", &reference], false))
-            .with_action(Action::CopyDetails));
+        return Err(stash_conflict(&reference, first_lines(&o)));
     }
     let after = locate(r, repo, default_branch)?;
     Ok(Outcome {
@@ -671,6 +731,13 @@ pub fn restore_stash(r: &dyn CommandRunner, repo: &Path, default_branch: &str, i
         saved_branch: None,
         title: None,
     })
+}
+
+fn stash_conflict(reference: &str, details: String) -> Problem {
+    Problem::new(codes::STASH_CONFLICT, "Your kept-aside changes don't fit on top of this version (they touch the same lines). Nothing was changed, and they are still kept aside.")
+        .with_details(details)
+        .with_action(Action::show_command(&["git", "stash", "show", "-p", reference], false))
+        .with_action(Action::CopyDetails)
 }
 
 fn first_lines(o: &Output) -> String {

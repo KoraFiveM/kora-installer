@@ -244,13 +244,52 @@ fn force_update_stashes_changes_of_your_own_then_updates() {
     assert_eq!(list.len(), 1);
     assert!(list[0].contains("kora force update"), "{list:?}");
     assert!(sh(&env.path(1), &["stash", "show", "-p", "--include-untracked", "stash@{0}"]).contains("my edit"));
-    assert!(r.notes.iter().any(|n| n.starts_with("kora-hud:") && n.contains("git stash pop")), "{:?}", r.notes);
+    // "my edit" and the update both changed `a`: the stash would clash, so it is kept and no pop is offered.
+    assert!(r.notes.iter().any(|n| n.starts_with("kora-hud:") && n.contains("would clash") && n.contains("a") && !n.contains("to get them back run")), "{:?}", r.notes);
     assert!(ev.iter().any(|e| matches!(e, UpdateEvent::Resource { id, state } if id == "kora-hud" && state.contains("aside"))));
 
     assert_eq!(head(&env.path(0)), chat_head);
     assert_eq!(std::fs::read_to_string(env.path(0).join("a")).unwrap(), "chat edit");
     assert!(stashes(&env.path(0)).is_empty());
     assert!(r.skipped.iter().any(|(id, _)| id == "kora-chat"));
+}
+
+#[test]
+fn force_update_offers_the_pop_only_when_the_changes_fit_the_new_version() {
+    let env = dev_env();
+    // Only a new file of your own: it fits on top of anything the update brings.
+    std::fs::write(env.path(1).join("notes.txt"), "mine").unwrap();
+    let (r, _) = run(&env, Scope::All, force(RestartPolicy::None), &Health::ok(), Some(0), 32);
+    assert!(r.updated.iter().any(|u| u.id == "kora-hud"), "{r:?}");
+    assert!(r.notes.iter().any(|n| n.starts_with("kora-hud:") && n.contains("fit on top") && n.contains("git stash pop")), "{:?}", r.notes);
+    // Nothing was popped for the person.
+    assert!(!env.path(1).join("notes.txt").exists());
+    assert_eq!(stashes(&env.path(1)).len(), 1);
+}
+
+#[test]
+fn stash_fit_sees_clashes_with_tracked_and_untracked_files_and_old_git() {
+    use crate::git::branches::{stash_fit, StashFit};
+    let env = dev_env();
+    let p = env.path(1);
+    let g = crate::git::SystemRunner;
+    // Tracked clash: both sides change `a`.
+    std::fs::write(p.join("a"), "my edit").unwrap();
+    sh(&p, &["stash", "push", "-q", "-m", "mine"]);
+    sh(&p, &["fetch", "-q", "upstream"]);
+    sh(&p, &["merge", "-q", "--ff-only", "upstream/dev"]);
+    assert_eq!(stash_fit(&g, &p, "stash@{0}"), StashFit::Conflicts(vec!["a".into()]));
+    sh(&p, &["stash", "drop", "-q"]);
+    // Untracked clash: the stash holds a new file the new version also has.
+    std::fs::write(p.join("added.txt"), "mine").unwrap();
+    sh(&p, &["stash", "push", "-q", "--include-untracked", "-m", "mine"]);
+    std::fs::write(p.join("added.txt"), "theirs").unwrap();
+    sh(&p, &["add", "added.txt"]);
+    sh(&p, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "adds the file"]);
+    assert_eq!(stash_fit(&g, &p, "stash@{0}"), StashFit::Conflicts(vec!["added.txt".into()]));
+    assert!(crate::git::branches::git_at_least("git version 2.43.0", (2, 38)));
+    assert!(!crate::git::branches::git_at_least("git version 2.34.1", (2, 38)));
+    assert!(crate::git::branches::git_at_least("git version 3.0.0.windows.1", (2, 38)));
 }
 
 #[test]
