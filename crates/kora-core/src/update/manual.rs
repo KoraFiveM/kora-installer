@@ -550,7 +550,7 @@ fn load_catalog_if_needed(server: &ServerRecord) -> Result<(Option<Catalog>, Opt
     if server.versions() != Versions::Released {
         return Ok((None, None));
     }
-    let c = catalog::load(&HttpClient::default(), catalog::CATALOG_URL).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
+    let c = catalog::load(&HttpClient::default(), crate::recipe::RECIPE_URL).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
     Ok((Some(c), None))
 }
 

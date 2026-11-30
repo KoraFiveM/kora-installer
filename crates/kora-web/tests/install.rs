@@ -633,14 +633,14 @@ async fn install_needing_administrator_rights_answers_needs_elevation_without_se
     let mut b = install_body(&tmp("elev"));
     b["service"] = json!(true);
     b["firewall"] = json!(true);
-    b["resources"] = json!({"only": ["kora_hud", "ox_lib"]});
+    b["resources"] = json!({"only": ["kora_hud", "kora_core"]});
     b["app"] = json!({"desktop_shortcut": false}); // an old UI may still send it: ignored
     let (s, v) = r.call("POST", "/installs", Some(b.clone())).await;
     assert_eq!(s, 403, "{v}");
     assert_eq!(v["error"]["code"], "needs_elevation");
     let cmd: Vec<String> = v["error"]["command"].as_array().unwrap().iter().map(|c| c.as_str().unwrap().to_string()).collect();
     assert_eq!(&cmd[..2], ["kora", "install"]);
-    for want in ["--name", "Alpha Town", "--service", "--firewall", "--game-port", "30140", "--resources", "kora_hud,ox_lib", "--db", "existing", "--db-admin-user", "--start"] {
+    for want in ["--name", "Alpha Town", "--service", "--firewall", "--game-port", "30140", "--resources", "kora_hud,kora_core", "--db", "existing", "--db-admin-user", "--start"] {
         assert!(cmd.iter().any(|c| c == want), "missing {want} in {cmd:?}");
     }
     no_secrets(&v);

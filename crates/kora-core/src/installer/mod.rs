@@ -184,15 +184,15 @@ pub fn select_resources<'a>(cat: &'a Catalog, sel: &ResourceSelection, dev: bool
 pub fn load_catalog(req: &InstallRequest, hooks: &Hooks) -> Result<(Catalog, Option<String>)> {
     match req.catalog.as_deref() {
         Some(src) if src.starts_with("http://") || src.starts_with("https://") => {
-            let text = catalog::CatalogSource::fetch(&hooks.http, src).map_err(|e| Problem::generic(format!("could not fetch catalog {src}: {e}")))?;
-            Ok((Catalog::parse_validated(&text).map_err(|e| Problem::generic(e.to_string()))?, None))
+            let text = catalog::CatalogSource::fetch(&hooks.http, src).map_err(|e| Problem::generic(format!("could not fetch recipe {src}: {e}")))?;
+            Ok((catalog::from_recipe_text(&text).map_err(|e| Problem::generic(e.to_string()))?, None))
         }
         Some(path) => {
-            let text = std::fs::read_to_string(path).map_err(|e| Problem::generic(format!("could not read catalog {path}: {e}")))?;
-            Ok((Catalog::parse_validated(&text).map_err(|e| Problem::generic(e.to_string()))?, None))
+            let text = std::fs::read_to_string(path).map_err(|e| Problem::generic(format!("could not read recipe {path}: {e}")))?;
+            Ok((catalog::from_recipe_text(&text).map_err(|e| Problem::generic(e.to_string()))?, None))
         }
         None => {
-            let c = catalog::load(&hooks.http, catalog::CATALOG_URL).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
+            let c = catalog::load(&hooks.http, crate::recipe::RECIPE_URL).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
             Ok((c, None))
         }
     }
@@ -1179,11 +1179,14 @@ mod tests {
         assert_eq!(cat.find("kora-lib").unwrap().depends_on, ["kora-theme"]);
         let only = select_resources(&cat, &ResourceSelection::Only(vec!["kora_chat".into()]), false).unwrap();
         assert!(only.iter().any(|r| r.id == "kora-theme"), "kora-lib is always installed, so is its dependency");
-        let mut v: serde_json::Value = serde_json::from_str(catalog::EMBEDDED_SNAPSHOT).unwrap();
+        let mut v = serde_json::to_value(&cat).unwrap();
         for r in v["resources"].as_array_mut().unwrap() {
             r.as_object_mut().unwrap().remove("dependsOn");
         }
-        assert!(Catalog::parse_validated(&v.to_string()).is_ok(), "dependsOn is optional");
+        assert!(Catalog::parse(&v.to_string()).is_ok(), "dependsOn is optional");
+        // `ox_lib` selects kora-lib.
+        let only = select_resources(&cat, &ResourceSelection::Only(vec!["ox_lib".into()]), false).unwrap();
+        assert!(only.iter().any(|r| r.id == "kora-lib"));
     }
 
     #[test]

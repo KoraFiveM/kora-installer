@@ -5,6 +5,10 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The txAdmin recipe is the only resource list.** Kora no longer reads or ships a `resources.json` catalog. The resource list, titles and the release pins (`# @kora release: <version> <tag or -> <commit>`, newest first) all come from `recipe.yaml` in the txAdminRecipe repository. `--catalog` / `KORA_CATALOG` now take a recipe file or URL.
+- **`ox_lib` means `kora-lib`.** kora_lib provides ox_lib, so there is no separate ox-lib resource. Selecting `ox_lib` (or a recipe dependency on it) selects `kora-lib`. Adding resources warns when a real `ox_lib` folder is in the server's resources, because it clashes with kora_lib and must be removed.
+
 ## [0.9.5] - 2026-11-30
 
 The resources page follows the server's resources folder.

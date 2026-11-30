@@ -412,15 +412,15 @@ mod tests {
     }
 
     #[test]
-    fn the_embedded_catalog_keeps_fft_internal() {
+    fn the_embedded_catalog_keeps_development_resources_off_production_and_fft_unknown() {
         let c = Catalog::embedded().unwrap();
-        assert!(c.section(Section::Development, true).is_empty());
+        assert!(!c.section(Section::Development, true).is_empty(), "the recipe's dev blocks are for development servers");
         assert!(c.section(Section::Development, false).is_empty());
         assert_eq!(Section::for_mode(false), Section::ALL.to_vec());
         assert_eq!(Section::for_mode(true).last(), Some(&Section::Development));
-        let mut dev = Picker::new(&c, [], true);
-        assert!(dev.toggle("fft").is_err());
+        let dev_only = c.resources.iter().find(|r| r.dev_only).unwrap().id.clone();
         let mut prod = Picker::new(&c, [], false);
-        assert!(prod.toggle("fft").is_err());
+        assert!(prod.toggle(&dev_only).is_err());
+        assert!(Picker::new(&c, [], false).toggle("fft-nope").is_err());
     }
 }

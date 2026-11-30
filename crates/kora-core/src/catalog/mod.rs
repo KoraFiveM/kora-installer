@@ -1,4 +1,4 @@
-//! Catalog client: schema v2/v3 types, loader (live from GitHub, no fallback),
+//! Catalog client: types, loader (the live txAdmin recipe from GitHub, no fallback),
 //! validation, selection helpers and version resolution.
 //!
 //! Network access is behind [`CatalogSource`] so tests stay offline.
@@ -6,20 +6,13 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-use crate::recipe::{Recipe, RecipeKind, RECIPE_URL};
+use crate::recipe::{Recipe, RecipeKind};
 
 pub mod pick;
 pub use pick::{PickError, Picker, Section};
 
-/// Public catalog location: the catalog file itself in the docs repository (read straight from
-/// GitHub, so a change is live as soon as it is merged, without waiting for the docs site to deploy).
-pub const CATALOG_URL: &str = "https://raw.githubusercontent.com/KoraFiveM/kora_docs_next/main/catalog/resources.json";
-
-/// A fixed copy of the catalog for tests only (and other crates' tests through the `fake` feature).
-/// It is never compiled into the installer: the installer always reads [`CATALOG_URL`] and has no
-/// older copy to fall back to.
-#[cfg(any(test, feature = "fake"))]
-pub const EMBEDDED_SNAPSHOT: &str = include_str!("../../assets/resources.json");
+// The txAdmin recipe ([`RECIPE_URL`]) is the only source of the resource list and of the release
+// pins; there is no separate catalog file.
 
 #[derive(Debug, thiserror::Error)]
 pub enum CatalogError {
@@ -189,7 +182,7 @@ pub struct Catalog {
     /// Schema v3; empty for v2 catalogs.
     #[serde(default)]
     pub creators: Vec<Creator>,
-    /// Membership came from the recipe ([`Catalog::with_recipe`]). A resource without a pinned
+    /// Membership came from the recipe ([`Catalog::from_recipe`]). A resource without a pinned
     /// release is then installed from its branch head (`main`), like a txAdmin recipe install.
     #[serde(skip)]
     pub from_recipe: bool,
@@ -277,9 +270,15 @@ impl Resource {
     }
 }
 
-/// Canonical form used to compare resource ids.
+/// Canonical form used to compare resource ids. `ox_lib` / `ox-lib` is `kora-lib`: kora_lib now
+/// provides ox_lib and there is no separate ox_lib resource any more.
 pub fn normalize_id(s: &str) -> String {
-    s.trim().to_ascii_lowercase().replace('_', "-")
+    let n = s.trim().to_ascii_lowercase().replace('_', "-");
+    if n == "ox-lib" {
+        "kora-lib".to_string()
+    } else {
+        n
+    }
 }
 
 fn is_sha(s: &str) -> bool {
@@ -311,6 +310,8 @@ pub fn is_valid_repo_url(url: &str) -> bool {
 }
 
 impl Catalog {
+    /// Test helper: read a catalog written as JSON (the installer itself never reads one).
+    #[cfg(any(test, feature = "fake"))]
     pub fn parse(json: &str) -> Result<Catalog, CatalogError> {
         match serde_json::from_str::<Catalog>(json) {
             Ok(mut c) => {
@@ -321,8 +322,7 @@ impl Catalog {
         }
     }
 
-    /// `kind` and `type` decide what gets installed and where, so an unknown value is never guessed:
-    /// the catalog is rejected, naming the resource and field so it is clear the installer is too old.
+    #[cfg(any(test, feature = "fake"))]
     fn explain_unrecognised(json: &str) -> Option<CatalogError> {
         let v: serde_json::Value = serde_json::from_str(json).ok()?;
         for r in v.get("resources")?.as_array()? {
@@ -338,30 +338,29 @@ impl Catalog {
         None
     }
 
-    /// Parse and validate.
+    /// Test helper: parse JSON and validate.
+    #[cfg(any(test, feature = "fake"))]
     pub fn parse_validated(json: &str) -> Result<Catalog, CatalogError> {
         let c = Self::parse(json)?;
         c.validate()?;
         Ok(c)
     }
 
-    /// The test fixture catalog (see [`EMBEDDED_SNAPSHOT`]).
+    /// The catalog of the fixed test recipe (see [`crate::recipe::EMBEDDED_SNAPSHOT`]).
     #[cfg(any(test, feature = "fake"))]
     pub fn embedded() -> Result<Catalog, CatalogError> {
-        Self::parse_validated(EMBEDDED_SNAPSHOT)
+        let c = Self::from_recipe(&Recipe::embedded());
+        c.validate()?;
+        Ok(c)
     }
 
-    /// What the recipe lists, with release pins, titles and docs data taken from `self` (the catalog
-    /// file) by id. The recipe decides which resources exist, their kind, group, folder, branch,
-    /// dependencies and conflicts. A pin is only carried over when the recipe installs from the same
-    /// repository the pin was made for. Creator resources are not Kora's own, so they stay as the
-    /// catalog lists them. Resources only the catalog knows are dropped.
-    pub fn with_recipe(self, recipe: &Recipe) -> Catalog {
-        let old = self;
+    /// The catalog a recipe describes. The recipe decides which resources exist, their kind, group,
+    /// folder, branch, dependencies, conflicts, titles and the release pins (the first `release` line
+    /// is the latest). Private blocks are not offered.
+    pub fn from_recipe(recipe: &Recipe) -> Catalog {
         let mut resources = Vec::new();
         for (i, b) in recipe.resources.iter().filter(|b| !b.is_private()).enumerate() {
             let repository = format!("https://github.com/{}.git", b.repo);
-            let pin = old.find_normalized(&b.id).filter(|o| o.repository.eq_ignore_ascii_case(&repository));
             let group = Group::from_recipe(&b.group);
             let res_type = match group {
                 Group::Compat => Some(ResType::Compat),
@@ -379,7 +378,7 @@ impl Catalog {
             };
             resources.push(Resource {
                 id: b.id.clone(),
-                title: pin.and_then(|o| o.title.clone()),
+                title: Some(b.title.clone()),
                 description: Some(b.description.clone()),
                 repository,
                 path: b.path().to_string(),
@@ -387,8 +386,8 @@ impl Catalog {
                 kind,
                 branch: b.git_ref.clone(),
                 order: Some(i as u32 + 1),
-                latest: pin.and_then(|o| o.latest.clone()),
-                versions: pin.map(|o| o.versions.clone()).unwrap_or_default(),
+                latest: b.releases.first().map(|r| r.version.clone()),
+                versions: b.releases.iter().map(|r| Release { version: r.version.clone(), tag: r.tag.clone(), commit: r.commit.clone() }).collect(),
                 depends_on: b.depends_on.clone(),
                 conflicts_with: b.conflicts_with.clone(),
                 res_type,
@@ -399,10 +398,7 @@ impl Catalog {
                 default_on,
             });
         }
-        let base = resources.len() as u32;
-        let creators: Vec<Resource> = old.resources.iter().filter(|r| r.res_type == Some(ResType::Creator)).cloned().collect();
-        resources.extend(creators.into_iter().enumerate().map(|(i, r)| Resource { order: Some(base + i as u32 + 1), ..r }));
-        Catalog { schema_version: old.schema_version, resources, creators: old.creators, from_recipe: true }
+        Catalog { schema_version: 3, resources, creators: Vec::new(), from_recipe: true }
     }
 
     /// Collect every problem rather than stopping at the first.
@@ -554,64 +550,65 @@ impl Catalog {
     }
 }
 
-/// Fetches the catalog JSON text. Implemented over HTTP elsewhere; faked in tests.
+/// Fetches text from a URL. Implemented over HTTP elsewhere; faked in tests.
 pub trait CatalogSource {
     fn fetch(&self, url: &str) -> Result<String, String>;
 }
 
-/// Load the live catalog from `url` and the live recipe from [`RECIPE_URL`], and join them
-/// (membership from the recipe, pins from the catalog). There is deliberately no fallback to a
-/// copy built into the installer: if either cannot be fetched, parsed or validated this is an
-/// error, so a server is never installed or updated from an out-of-date list.
+/// Build the catalog from a recipe text.
+pub fn from_recipe_text(text: &str) -> Result<Catalog, CatalogError> {
+    let recipe = Recipe::parse(text).map_err(|e| CatalogError::Fetch(format!("txAdmin recipe: {e}")))?;
+    if recipe.resources.is_empty() {
+        return Err(CatalogError::Fetch("txAdmin recipe: it lists no resources".into()));
+    }
+    let c = Catalog::from_recipe(&recipe);
+    c.validate()?;
+    Ok(c)
+}
+
+/// Load the live recipe from `url` (normally [`RECIPE_URL`]). There is deliberately no fallback to
+/// a copy built into the installer: if it cannot be fetched, parsed or validated this is an error,
+/// so a server is never installed or updated from an out-of-date list.
 pub fn load(source: &dyn CatalogSource, url: &str) -> Result<Catalog, CatalogError> {
-    let pins = Catalog::parse_validated(&source.fetch(url).map_err(CatalogError::Fetch)?)?;
-    let recipe = source
-        .fetch(RECIPE_URL)
-        .and_then(|t| Recipe::parse(&t).map_err(|e| e.to_string()))
-        .and_then(|r| if r.resources.is_empty() { Err("it lists no resources".to_string()) } else { Ok(r) })
-        .map_err(|e| CatalogError::Fetch(format!("txAdmin recipe: {e}")))?;
-    let merged = pins.with_recipe(&recipe);
-    merged.validate()?;
-    Ok(merged)
+    from_recipe_text(&source.fetch(url).map_err(|e| CatalogError::Fetch(format!("txAdmin recipe: {e}")))?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The catalog answer, and the recipe answer (the embedded snapshot unless a test says otherwise).
-    struct Fake(Result<String, String>, Result<String, String>);
-    impl Fake {
-        fn catalog(c: Result<String, String>) -> Fake {
-            Fake(c, Ok(crate::recipe::EMBEDDED_SNAPSHOT.into()))
-        }
-    }
+    use crate::recipe::{EMBEDDED_SNAPSHOT, RECIPE_URL};
+
+    /// The recipe answer.
+    struct Fake(Result<String, String>);
     impl CatalogSource for Fake {
         fn fetch(&self, url: &str) -> Result<String, String> {
-            if url == RECIPE_URL {
-                self.1.clone()
-            } else {
-                self.0.clone()
-            }
+            assert_eq!(url, RECIPE_URL, "only the recipe is ever fetched");
+            self.0.clone()
         }
+    }
+
+    /// The embedded catalog as JSON, to mutate and read back (without validation).
+    fn embedded_json() -> serde_json::Value {
+        serde_json::to_value(Catalog::embedded().unwrap()).unwrap()
     }
 
     #[test]
     fn retired_resources_are_not_offered() {
-        let mut v: serde_json::Value = serde_json::from_str(EMBEDDED_SNAPSHOT).unwrap();
+        let mut v = embedded_json();
         let first = v["resources"][0]["id"].as_str().unwrap().to_string();
         let res = v["resources"].as_array_mut().unwrap();
         // retire a resource nothing depends on (the last one), keep everything else
         let last = res.last_mut().unwrap();
         let retired = last["id"].as_str().unwrap().to_string();
         last["retired"] = serde_json::Value::Bool(true);
-        let c = Catalog::parse_validated(&v.to_string()).unwrap();
+        let c = Catalog::parse(&v.to_string()).unwrap();
         assert!(c.find(&retired).is_none(), "{retired} is retired");
         assert!(c.find(&first).is_some());
         let all = Catalog::embedded().unwrap().resources.len();
         assert_eq!(c.resources.len(), all - 1);
         // an older catalog without the flag is unchanged
-        assert!(Catalog::parse_validated(EMBEDDED_SNAPSHOT).unwrap().resources.iter().all(|r| !r.retired));
+        assert!(Catalog::embedded().unwrap().resources.iter().all(|r| !r.retired));
     }
 
     #[test]
@@ -656,40 +653,68 @@ mod tests {
     }
 
     #[test]
-    fn load_reads_the_live_catalog_and_recipe_and_never_falls_back() {
-        let c = load(&Fake::catalog(Ok(EMBEDDED_SNAPSHOT.into())), CATALOG_URL).unwrap();
+    fn load_reads_only_the_live_recipe_and_never_falls_back() {
+        let c = load(&Fake(Ok(EMBEDDED_SNAPSHOT.into())), RECIPE_URL).unwrap();
         assert!(!c.resources.is_empty() && c.from_recipe);
-        assert!(matches!(load(&Fake::catalog(Err("offline".into())), CATALOG_URL), Err(CatalogError::Fetch(_))));
-        assert!(load(&Fake::catalog(Ok("{nope".into())), CATALOG_URL).is_err());
-        // The recipe decides membership; one that cannot be read stops the action too.
+        // A recipe that cannot be read stops the action.
         for bad in [Err("offline".to_string()), Ok("not a recipe".to_string()), Ok("# @kora id: x\n".to_string())] {
-            let e = load(&Fake(Ok(EMBEDDED_SNAPSHOT.into()), bad), CATALOG_URL).unwrap_err();
+            let e = load(&Fake(bad), RECIPE_URL).unwrap_err();
             assert!(e.to_string().contains("recipe"), "{e}");
         }
     }
 
     #[test]
-    fn the_recipe_decides_membership_and_the_catalog_only_adds_pins() {
+    fn the_recipe_decides_membership_and_pins() {
         let recipe = crate::recipe::Recipe::parse(include_str!("../../tests/fixtures/recipe.yaml")).unwrap();
-        let mut pins = Catalog::embedded().unwrap();
-        // A pin made for the old shared repository must not follow the resource to its own repository.
-        let ox = pins.resources.iter_mut().find(|r| r.id == "ox-lib").unwrap();
-        ox.repository = "https://github.com/KoraFiveM/compat.git".into();
-        let c = pins.with_recipe(&recipe);
+        let c = Catalog::from_recipe(&recipe);
         c.validate().unwrap();
         let ids: Vec<_> = c.resources.iter().map(|r| r.id.as_str()).collect();
-        assert!(ids.contains(&"kora-lib") && ids.contains(&"ox-lib") && !ids.contains(&"kora-bridge"), "private blocks are not offered: {ids:?}");
+        assert!(ids.contains(&"kora-lib") && ids.contains(&"qb-shim") && !ids.contains(&"kora-bridge"), "private blocks are not offered: {ids:?}");
         assert!(!ids.contains(&"kora-chat"), "what the recipe does not list is not offered");
         let lib = c.find("kora-lib").unwrap();
         assert_eq!((lib.kind, lib.group, lib.path.as_str(), lib.branch.as_str()), (Kind::Dependency, Group::Framework, "[kora]/kora_lib", "main"));
-        assert!(lib.latest_release().is_some(), "the pin comes from the catalog");
-        let ox = c.find("ox-lib").unwrap();
-        assert_eq!((ox.kind, ox.res_type, ox.install_rel().as_str()), (Kind::Optional, Some(ResType::Compat), "[compat]/ox_lib"));
-        assert_eq!(ox.conflicts_with, ["kora-lib"]);
-        assert!(ox.versions.is_empty(), "the pin was made for another repository, so it is not carried over");
+        assert_eq!(lib.title.as_deref(), Some("Kora Lib"), "derived from the id");
+        assert_eq!(c.find("kora-theme").unwrap().title.as_deref(), Some("Kora Theme (design)"), "explicit title wins");
+        // Pins come from the release lines; the first is the latest.
+        assert_eq!(lib.latest.as_deref(), Some("0.2.2"));
+        assert_eq!(lib.versions.iter().map(|v| v.version.as_str()).collect::<Vec<_>>(), ["0.2.2", "0.2.1"]);
+        assert_eq!(lib.resolve(Mode::Prod), ResolvedVersion::Pinned { version: "0.2.2".into(), tag: "v0.2.2".into(), commit: "c5c87fbd83198b9f55d40ca8feb8e8b13f3e3bca".into() });
+        assert_eq!(lib.versions[1].tag, "", "'-' means no tag");
+        assert_eq!(lib.resolve(Mode::Dev), ResolvedVersion::BranchHead { branch: "main".into() });
+        // No release lines: installed from the branch head.
+        assert!(matches!(c.find("kora-core").unwrap().resolve(Mode::Prod), ResolvedVersion::BranchHead { .. }));
+        let shim = c.find("qb-shim").unwrap();
+        assert_eq!((shim.kind, shim.res_type, shim.install_rel().as_str()), (Kind::Optional, Some(ResType::Compat), "[compat]/qb_shim"));
+        assert_eq!(shim.conflicts_with, ["kora-lib"]);
         assert!(c.find("kora-qa").unwrap().dev_only);
-        // Install order is the recipe's order.
         assert!(c.install_order().windows(2).all(|w| w[0].order < w[1].order));
+    }
+
+    #[test]
+    fn the_embedded_recipe_has_pins_for_the_default_blocks() {
+        let c = Catalog::embedded().unwrap();
+        let recipe = Recipe::embedded();
+        for b in recipe.resources.iter().filter(|b| !b.is_private() && b.active && matches!(b.kind, RecipeKind::Core | RecipeKind::Default) && !b.releases.is_empty()) {
+            let r = c.find(&b.id).unwrap();
+            assert_eq!(r.latest, Some(b.releases[0].version.clone()), "{}", b.id);
+            assert!(r.latest_release().is_some());
+        }
+        let lib = c.find("kora-lib").unwrap();
+        assert!(matches!(lib.resolve(Mode::Prod), ResolvedVersion::Pinned { .. }), "kora-lib is pinned for production");
+    }
+
+    #[test]
+    fn ox_lib_is_kora_lib() {
+        assert_eq!(normalize_id("ox_lib"), "kora-lib");
+        assert_eq!(normalize_id("OX-LIB"), "kora-lib");
+        let c = Catalog::embedded().unwrap();
+        assert!(c.find("ox-lib").is_none(), "there is no ox_lib resource any more");
+        assert_eq!(c.find_normalized("ox_lib").unwrap().id, "kora-lib");
+        assert!(c.with_dependencies(["ox_lib".to_string()]).contains("kora-lib"));
+        // A recipe still depending on ox-lib gets kora-lib instead, once.
+        let blk = |id: &str, deps: &str| format!("# @kora id: {id}\n# @kora kind: core\n# @kora group: framework\n{deps}# @kora description: d\n- action: download_github\n  src: https://github.com/o/{id}\n  ref: main\n  dest: ./resources/[kora]/{id}\n\n");
+        let r = Recipe::parse(&(blk("kora-lib", "") + &blk("a", "# @kora dependsOn: [ox-lib, kora-lib, ox_lib]\n"))).unwrap();
+        assert_eq!(r.resources[1].depends_on, ["kora-lib"]);
     }
 
     #[test]
@@ -731,15 +756,15 @@ mod tests {
         assert!(c.validate().is_ok());
         assert_eq!(c.install_order()[0].id, c.resources[0].id);
         assert!(c.offered(false).iter().all(|r| r.kind != Kind::Internal));
-        assert!(!c.by_group(Group::Other).is_empty());
+        assert!(!c.by_group(Group::Framework).is_empty());
     }
 
     #[test]
     fn version_resolution() {
         let c = Catalog::embedded().unwrap();
         let lib = c.find("kora-lib").unwrap();
-        assert_eq!(lib.resolve(Mode::Prod), ResolvedVersion::Pinned { version: "0.2.2".into(), tag: "v0.2.2".into(), commit: "c5c87fbd83198b9f55d40ca8feb8e8b13f3e3bca".into() });
-        assert_eq!(lib.resolve(Mode::Dev), ResolvedVersion::BranchHead { branch: "dev".into() });
+        assert!(matches!(lib.resolve(Mode::Prod), ResolvedVersion::Pinned { .. }));
+        assert_eq!(lib.resolve(Mode::Dev), ResolvedVersion::BranchHead { branch: "main".into() });
         let dep = c.resources.iter().find(|r| r.versions.is_empty()).unwrap();
         assert!(matches!(dep.resolve(Mode::Prod), ResolvedVersion::BranchHead { .. }));
     }
@@ -813,11 +838,11 @@ mod tests {
     #[test]
     fn v2_catalog_still_parses() {
         // The bundled snapshot is v3 now; derive a v2 catalog from it (no types, no creators).
-        let mut v: serde_json::Value = serde_json::from_str(EMBEDDED_SNAPSHOT).unwrap();
+        let mut v = embedded_json();
         v["schemaVersion"] = 2.into();
         v.as_object_mut().unwrap().remove("creators");
         v["resources"].as_array_mut().unwrap().retain(|r| r.get("type").is_none());
-        let c = Catalog::parse_validated(&v.to_string()).unwrap();
+        let c = Catalog::parse(&v.to_string()).unwrap();
         assert_eq!(c.schema_version, 2);
         assert!(c.creators.is_empty());
         assert!(c.resources.iter().all(|r| r.res_type.is_none() && !r.is_third_party()));
