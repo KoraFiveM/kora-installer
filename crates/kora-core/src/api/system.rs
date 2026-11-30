@@ -538,7 +538,15 @@ mod tests {
             resources: vec![rec("kora-lib", "[kora]/kora_lib"), rec("cfx-default", "[cfx-default]"), rec("escape", "../outside")],
         };
         sf.save().unwrap();
-        let e = ServerEntry { name: "a".into(), dir: d.path().to_path_buf(), mode: installer::Mode::Production, source: None, versions: None, ports: PortsRecord { game: 30120, txadmin: 40120 }, created_unix: 0 };
+        let e = ServerEntry {
+            name: "a".into(),
+            dir: d.path().to_path_buf(),
+            mode: installer::Mode::Production,
+            source: None,
+            versions: None,
+            ports: PortsRecord { game: 30120, txadmin: 40120 },
+            created_unix: 0,
+        };
         let mut backend = SystemBackend;
         assert_eq!(backend.resources(&e), ["kora-lib"]);
         assert_eq!(backend.resource_folder(&e, "kora-lib").as_deref(), Some("kora_lib"));
