@@ -1,3 +1,13 @@
+## Kora Installer v0.9.2
+
+Installing a server with its background service from Kora Panel works on Linux again.
+
+### Fixed
+- **Linux: "Register the background service" no longer fails** with `icacls.exe ... (No such file or directory)` when installing from Kora Panel. After registering the service, Kora ran a Windows-only step on every system. It now runs on Windows only. If an install stopped here, update and press "Try this step again".
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Your servers keep working. `kora panel restart` loads the new version of the background panel.
+
 ## Kora Installer v0.9.1
 
 No more console windows flashing on Windows, and the framework starts first on `[pre]` servers.

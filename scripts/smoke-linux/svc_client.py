@@ -5,7 +5,8 @@
   KORA_SOCKET=/run/kora/service.sock     where to connect
 
 Exit code: 0 = the service ran it and it succeeded, 3 = refused (error message), 4 = ran and failed,
-5 = no answer. The final line is `RESULT ok=<bool> code=<n>` or `REFUSED <message>`."""
+5 = no answer. The final line is `RESULT ok=<bool> code=<n>` or `REFUSED <message>`, after a
+`DATA <json>` line when the service sent data (an admin step's result)."""
 import json
 import os
 import socket
@@ -31,6 +32,9 @@ for line in f:
     if t == "progress":
         print(m["line"])
     elif t == "result":
+        if m.get("data") is not None:
+            # an admin step's StepResult (what the panel applies), on one line before the final one
+            print("DATA " + json.dumps(m["data"], sort_keys=True))
         extra = f" message={m['message']!r}" if m.get("message") else ""
         print(f"RESULT ok={str(m['ok']).lower()} code={m['code']}{extra}")
         sys.exit(0 if m["ok"] else 4)

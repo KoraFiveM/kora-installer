@@ -23,7 +23,7 @@ diag() {
   sudo cat /etc/kora/service.json /var/lib/kora/owners.json 2>&1 || true
   sudo tail -n 30 /var/log/kora/audit.log 2>&1 || true
 }
-trap 'rc=$?; set +e; [ $rc -ne 0 ] && diag; sudo userdel -r "$A" 2>/dev/null; sudo userdel -r "$B" 2>/dev/null; sudo userdel -r "$C" 2>/dev/null; sudo userdel -r "$D" 2>/dev/null; sudo userdel kora-old 2>/dev/null; sudo systemctl disable --now kora-helper.service 2>/dev/null; sudo rm -f /etc/systemd/system/kora-helper.service /etc/systemd/system/kora-old.service; rm -rf "$WORK"; exit $rc' EXIT
+trap 'rc=$?; set +e; [ $rc -ne 0 ] && diag; sudo userdel -r "$A" 2>/dev/null; sudo userdel -r "$B" 2>/dev/null; sudo userdel -r "$C" 2>/dev/null; sudo userdel -r "$D" 2>/dev/null; sudo userdel kora-old 2>/dev/null; sudo systemctl disable --now kora-helper.service 2>/dev/null; sudo rm -f /etc/systemd/system/kora-helper.service /etc/systemd/system/kora-old.service /etc/systemd/system/kora-smoke-svc.service; rm -rf "$WORK"; exit $rc' EXIT
 
 as_user() { local u="$1"; shift; sudo -u "$u" env -i HOME="/home/$u" PATH=/usr/bin:/bin "$@"; }
 # svc USER VERB ARGS...: ask the service as USER; sets OUT and CODE (never aborts)
@@ -117,6 +117,32 @@ assert_contains "the ledger says $A owns the firewall rules of smoke-a" "$LEDGER
 AUDIT="$(sudo cat /var/log/kora/audit.log)"
 assert_matches "the audit log has who, what and the result" "$AUDIT" "uid:$(id -u $A) \($A\) \| run system\.firewall \| done"
 assert_not_contains "the audit log holds no paths" "$AUDIT" "/home/"
+
+step "$A registers a background service through the service, as the panel's install does"
+# The panel's "Register the background service" on Linux. v0.9.1 and older answered with
+# grants_left (a Windows-only follow-up), and the panel then ran icacls.exe and failed the install.
+SRVS="/home/$A/kora/smoke-svc"
+sudo -u $A mkdir -p "$SRVS/.kora"
+sudo -u $A tee "$SRVS/.kora/request.json" >/dev/null <<JSON
+{"mode":"production","source":"clone","versions":"released","name":"smoke-svc","dir":"$SRVS","hostname":"","ports":{"game":31120,"txadmin":41120},"resources":"All","db":"Skip","service":true,"firewall":false,"dry_run":false}
+JSON
+svc $A admin-step run --step system.service --dir "$SRVS"
+assert_eq "the service step ran and succeeded" "0" "$CODE"
+assert_contains "the service reports success" "$OUT" "RESULT ok=true"
+assert_contains "the step's result came back to the client" "$OUT" "DATA "
+assert_not_contains "no Windows folder grants are left to the panel on Linux" "$OUT" "grants_left"
+UNITS=/etc/systemd/system/kora-smoke-svc.service
+assert "the unit file exists" test -s "$UNITS"
+assert_contains "it runs as $A, the folder's owner" "$(cat "$UNITS")" "User=$A"
+assert_eq "the folder is still $A's" "$A" "$(stat -c '%U' "$SRVS")"
+assert_contains "the ledger says $A owns the service" "$(sudo cat /var/lib/kora/owners.json)" "\"service:kora-smoke-svc\": \"uid:$(id -u $A)\""
+# The service never writes into the person's folder: the panel (here: $A) records the step's result,
+# which is what the undo reads.
+printf '%s\n' "$OUT" | sed -n 's/^DATA //p' | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["created"]))' | sudo -u $A tee "$SRVS/.kora/created.json" >/dev/null
+assert_contains "$A recorded the service in the folder" "$(cat "$SRVS/.kora/created.json")" "kora-smoke-svc.service"
+svc $A admin-step undo --step system.service --dir "$SRVS" --name smoke-svc --game-port 31120 --txadmin-port 41120
+assert_eq "removing it again succeeds" "0" "$CODE"
+assert "the unit file is gone" test ! -e "$UNITS"
 
 step "refusals: another account, the wrong folder owner, forbidden requests, forged ports"
 svc $B admin-step run --step system.firewall --dir "$SRV"

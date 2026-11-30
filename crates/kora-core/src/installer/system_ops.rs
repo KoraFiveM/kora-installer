@@ -304,7 +304,7 @@ pub fn run_admin_step(undo: bool, step: &str, dir: &Path, keep_files: bool, keep
     if let Some(c) = Arc::get_mut(&mut ctx) {
         c.shadow = Some(Mutex::new(super::load_created_from(dir).unwrap_or_default()));
     }
-    let grants_left = !undo && step == "system.service" && in_service;
+    let grants_left = leaves_grants(undo, step, in_service, crate::service::Platform::current());
     let step = step.to_string();
     std::thread::scope(|s| {
         let h = s.spawn(move || {
@@ -326,9 +326,27 @@ pub fn run_admin_step(undo: bool, step: &str, dir: &Path, keep_files: bool, keep
     })
 }
 
+/// Whether the person's own process still has to let the new service into the server folder
+/// ([`StepResult::grants_left`]): only after registering a Windows service in the administrator
+/// service. Linux has no such step (the service runs as the folder's owner or gets the folder handed
+/// over by the step itself), and running `icacls.exe` there fails the install.
+fn leaves_grants(undo: bool, step: &str, in_service: bool, platform: crate::service::Platform) -> bool {
+    !undo && step == "system.service" && in_service && platform == crate::service::Platform::Windows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_windows_service_leaves_folder_grants_to_the_person() {
+        use crate::service::Platform::{Linux, Windows};
+        assert!(leaves_grants(false, "system.service", true, Windows));
+        assert!(!leaves_grants(false, "system.service", true, Linux), "Linux must never run icacls.exe");
+        assert!(!leaves_grants(true, "system.service", true, Windows), "not when removing");
+        assert!(!leaves_grants(false, "system.service", false, Windows), "not outside the administrator service");
+        assert!(!leaves_grants(false, "build.db", true, Windows));
+    }
 
     #[test]
     fn step_arguments_name_the_folder_and_options() {
