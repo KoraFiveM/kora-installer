@@ -61,12 +61,6 @@ tasks:
 # @kora kind: core
 # @kora group: standalone
 # @kora description: Shared design system for browser interfaces.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 d64c75e3a379da4f0512b47821177ed39dc60c96 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 db3616615a3cb5261fd4ee101a4db85542bbbd7e docsPath=docs entryPage=index
-# @kora release: 0.2.0 v0.2.0 4461f33139889e54f3970476dac401edcb6dc5cc docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 313e04b95676f66486c5e20700cf9c8f75bfadd4
 - action: download_github
   src: https://github.com/KoraFiveM/kora_theme
   ref: main
@@ -77,12 +71,6 @@ tasks:
 # @kora group: framework
 # @kora dependsOn: [kora-theme]
 # @kora description: Shared utility library for Kora resources.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 c5c87fbd83198b9f55d40ca8feb8e8b13f3e3bca entryPage=index
-# @kora release: 0.2.1 v0.2.1 6e5dd02ce6dab6cf7380336d7e6a91b1ed2fd126 entryPage=index
-# @kora release: 0.2.0 v0.2.0 66ef017668adef3f55448d33cfc371df67ef9830 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 66cc457a220a4b593ab4ac8ae2d17ed8ce9c6882
 - action: download_github
   src: https://github.com/KoraFiveM/kora_lib
   ref: main
@@ -93,12 +81,6 @@ tasks:
 # @kora group: framework
 # @kora dependsOn: [kora-lib]
 # @kora description: Database access for Kora resources. Creates its tables on first start.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 ccddad9d6650cde25cd542d48226bd58196038b0 entryPage=index
-# @kora release: 0.2.1 v0.2.1 0ab7487c5e76fb25b494f3d26250872e30e6e76f entryPage=index
-# @kora release: 0.2.0 v0.2.0 c2a75efe5ccea9e305d5a91e97bf058211bab23c docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 919482b1489788fa188ce2388083de2305cb1f9a
 - action: download_github
   src: https://github.com/KoraFiveM/kora_sql
   ref: main
@@ -109,13 +91,6 @@ tasks:
 # @kora group: framework
 # @kora dependsOn: [kora-lib, kora-sql]
 # @kora description: Core framework for Kora resources and player services.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 4e885e91baf448e0f4de9bb945b5787ed503a3b8 entryPage=index
-# @kora release: 0.2.1 v0.2.1 0089df7fe7609223c795829fe0e658271a6988f9 entryPage=index
-# @kora release: 0.2.0 v0.2.0 6d79ebed6cd06083a7d84313086fa95800783ebb entryPage=index
-# @kora release: 0.1.1 v0.1.1 a4016183ac0993e051abc2bdfcea6c8477990182
-# @kora release: 0.1.0 v0.1.0 596337f88425c0cf6ce56fa5316b2bbbafd937e7
 - action: download_github
   src: https://github.com/KoraFiveM/kora_core
   ref: main
@@ -126,12 +101,6 @@ tasks:
 # @kora group: framework
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Player inventory, items, storage and shops.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 22f5eac5b10a46d5d201a2a9b2eebaf267cc7e46 entryPage=index
-# @kora release: 0.2.1 v0.2.1 65788defbde80b3cfae48c6ed60c5189c3196050 entryPage=index
-# @kora release: 0.2.0 v0.2.0 a599003d5b51ed75c38eacdc8e09407e01624b4b docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 b849467c0120e3c476223ee4154ac23852ca899c
 - action: download_github
   src: https://github.com/KoraFiveM/kora_inventory
   ref: main
@@ -143,7 +112,6 @@ tasks:
 # @kora group: compat
 # @kora dependsOn: [kora-sql]
 # @kora description: oxmysql placeholder that forwards to kora_sql. Never run real oxmysql alongside it.
-# @kora release: 2.7.3 v2.7.3 efc11a371abdfa869ebdd09a3a163464c96a16c7
 - action: download_github
   src: https://github.com/KoraFiveM/oxmysql
   ref: main
@@ -154,7 +122,6 @@ tasks:
 # @kora group: compat
 # @kora dependsOn: [kora-sql]
 # @kora description: mysql-async placeholder that forwards to kora_sql. Never run real mysql-async alongside it.
-# @kora release: 3.3.2 v3.3.2 0de3c27ad5b5769f5f0a57651a20a693fc9ee70b
 - action: download_github
   src: https://github.com/KoraFiveM/mysql-async
   ref: main
@@ -165,7 +132,6 @@ tasks:
 # @kora group: compat
 # @kora dependsOn: [kora-core]
 # @kora description: Wrapper resolving @qb-core/... includes to Kora's QBCore compatibility layer.
-# @kora release: 1.0.0 v1.0.0 4caa2496c87d609b845dd217ec31ea9bb15028ea
 - action: download_github
   src: https://github.com/KoraFiveM/qb-core
   ref: main
@@ -175,12 +141,20 @@ tasks:
 # @kora kind: default
 # @kora group: compat
 # @kora description: PolyZone zone library used by legacy scripts.
-# @kora title: PolyZone (compat)
-# @kora release: 2.6.2 v2.6.2 10fad9501189ab5e3b44b26ba7d05d0f64f9c440
 - action: download_github
   src: https://github.com/KoraFiveM/PolyZone
   ref: main
   dest: ./resources/[compat]/PolyZone
+
+# @kora id: ox-lib
+# @kora kind: optional
+# @kora group: compat
+# @kora dependsOn: [kora-lib]
+# @kora description: Headless ox_lib 3.39.0 compatibility surface backed by kora_lib. Only needed by scripts that require ox_lib. Never run real ox_lib alongside it.
+# - action: download_github
+#   src: https://github.com/KoraFiveM/ox_lib
+#   ref: main
+#   dest: ./resources/[compat]/ox_lib
 
 # @kora section: Gameplay
 # @kora id: kora-drugs
@@ -188,11 +162,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Drug-related activities and gameplay.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 0d170fc386779e73f4113f80f4e5db10efab4e2e docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 34c638e7d33187409deac105e409e4718379081a docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 1d7f69b9cc271f06bd45f270aef6b4ab9aee6214
 - action: download_github
   src: https://github.com/KoraFiveM/kora_drugs
   ref: main
@@ -203,11 +172,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Shared Kora utilities.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 092d7959df741c279a77b2655036c5d8955ff4a4 entryPage=index
-# @kora release: 0.2.1 v0.2.1 3cef820b5f7bee32a3400a9ca2073efb43b5f4df entryPage=index
-# @kora release: 0.1.0 v0.1.0 9e678b374491b079c0cca95db1e0e15afb5c52d5
 - action: download_github
   src: https://github.com/KoraFiveM/kora_utils
   ref: main
@@ -218,11 +182,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Server-authoritative door locking.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 68fa7efdf5659eb63770d2f4cb0324c280a27773 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 dbbb0faf336cc88be3307141236d7d8d3944dd34 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 5c60ce2cb480883acd94c431d06c08fd07405174
 - action: download_github
   src: https://github.com/KoraFiveM/kora_doorlock
   ref: main
@@ -233,12 +192,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Database-backed modular businesses, built in-game and live on every client without a restart.
-# @kora docsPath: docs
-# @kora entryPage: CCTV
-# @kora release: 0.2.2 v0.2.2 94cf705ad16c095432e7f552511ace6efa8e4f14 entryPage=index
-# @kora release: 0.2.1 v0.2.1 f843d48fc5bdcfdaaefed3a95ed7b33a9afc7bfe entryPage=index
-# @kora release: 0.2.0 v0.2.0 aef8213a074ddf53779fc91534c30f857da1db3a entryPage=index
-# @kora release: 0.1.0 v0.1.0 2005d15143d4f7ef40dc677911f001de8d1e7e90
 - action: download_github
   src: https://github.com/KoraFiveM/kora_businesses
   ref: main
@@ -249,12 +202,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Administration tools for Kora servers.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 0a0e9a01e7e6493565e9a7d6ccc799ea0cc64df7 entryPage=index
-# @kora release: 0.2.1 v0.2.1 d8d174e0979fdb5317e6d9c2947cff676d181777 entryPage=index
-# @kora release: 0.2.0 v0.2.0 df205b4333abb505c48f5e7fbde0c9ccabb3c3b9 entryPage=index
-# @kora release: 0.1.0 v0.1.0 682708f56923eba692eb29327e9a641fcd65243a
 - action: download_github
   src: https://github.com/KoraFiveM/kora_admin
   ref: main
@@ -265,11 +212,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Management of players' multiple jobs.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 7173a0c54053913f80205f4d34585b146e3d39c0 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 44d48f61c06cc4554ae84fcffed9b75270721153 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 6781ba08a98d82080df05df6eb2394e116b27f22
 - action: download_github
   src: https://github.com/KoraFiveM/kora_multijob
   ref: main
@@ -280,12 +222,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Management menu for job and business leaders.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 df806bcc4895ef9f9604f94ef03cd1a767521511 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 c074286404f2fafec7676a7b9447cb771ab0c234 docsPath=docs entryPage=index
-# @kora release: 0.2.0 v0.2.0 da2c2efcb45bd867af0ab5f20f2111e0c9a4888f entryPage=index
-# @kora release: 0.1.0 v0.1.0 25a3b88220955e8273ea51d99cd31a168319f570
 - action: download_github
   src: https://github.com/KoraFiveM/kora_bossmenu
   ref: main
@@ -296,11 +232,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Character selection and management.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 989b8b6b4ceb6636d504dff817a80935699b40bd entryPage=index
-# @kora release: 0.2.1 v0.2.1 0b30144610dc261dc4586613872014c8e2cf5ef8 entryPage=index
-# @kora release: 0.1.0 v0.1.0 c0e89b3205f26cdb517a7f75e52744a7227d584a
 - action: download_github
   src: https://github.com/KoraFiveM/kora_multichar
   ref: main
@@ -311,11 +242,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib]
 # @kora description: Server loading screen.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 660d7add771214c72eee6d988dd2b92103eb956e entryPage=index
-# @kora release: 0.2.1 v0.2.1 5e7511f3c6b34d632ecaefd788b6a0867aa041b9 entryPage=index
-# @kora release: 0.1.0 v0.1.0 5cfe06e9f8c25e97e83b3db0a197f44733ab83e7
 - action: download_github
   src: https://github.com/KoraFiveM/kora_loading
   ref: main
@@ -326,11 +252,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Heads-up display and interface settings.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 481f0dadf53d825df7c2b1587a636c467e077c04 entryPage=index
-# @kora release: 0.2.1 v0.2.1 2b03de8d1302475c640283e1e1ac30184c880a8f entryPage=index
-# @kora release: 0.1.0 v0.1.0 6b3311cb0c68c0533359f202e6e687eb10ccd0b2
 - action: download_github
   src: https://github.com/KoraFiveM/kora_hud
   ref: main
@@ -341,12 +262,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Clothing and character appearance.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 ed5b8f5fae6210b77de7769772a9496a98ad465b entryPage=index
-# @kora release: 0.2.1 v0.2.1 a4b450f31faf8e8316c92cd07a05dc10bb1fb652 entryPage=index
-# @kora release: 0.2.0 v0.2.0 a875836dbca52e7c37582853342523630c0e2acb entryPage=index
-# @kora release: 0.1.0 v0.1.0 dd756e60647c4ca10b62d33603caa3f4883a1532
 - action: download_github
   src: https://github.com/KoraFiveM/kora_clothing
   ref: main
@@ -357,12 +272,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Personal, shared, society, gang and ATM banking.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 a83d3eb68f992e1d48d930aa2d78465a4bebadf3 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 c8e38d7284ea35ff7d2395b9cf26b87aabf94085 docsPath=docs entryPage=index
-# @kora release: 0.2.0 v0.2.0 4491145dc734fe7b0424561ab1150e5337393061 entryPage=index
-# @kora release: 0.1.0 v0.1.0 cb2d2868c89b66b98328572f652f405d2cb3438c
 - action: download_github
   src: https://github.com/KoraFiveM/kora_banking
   ref: main
@@ -373,11 +282,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Job-agnostic dispatch: call lifecycle, keyboard-driven alert feed and a tablet with a rendered map.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 953961e4d5c54abef9c113dd8af3db079e93f4f5 entryPage=index
-# @kora release: 0.2.1 v0.2.1 e1c8fb0fbc93b3db0da66ee1eb6e2c2930df875b entryPage=index
-# @kora release: 0.1.0 v0.1.0 e1039e7be067348a9add4b6909a4a2b78c2cf2a9
 - action: download_github
   src: https://github.com/KoraFiveM/kora_dispatch
   ref: main
@@ -388,12 +292,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Vehicle fuel and EV charging.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 ab33553047b4229a8d6ffbbad394eb419bc21527 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 3e5213dce07baaff39629d2abbc2411df0ca0ded docsPath=docs entryPage=index
-# @kora release: 0.2.0 v0.2.0 ede70a9a57ba24b23747288dab7531fee9bfb39d entryPage=index
-# @kora release: 0.1.0 v0.1.0 7df990967dc193ad1a8fb285ccaaf8ac766475e3
 - action: download_github
   src: https://github.com/KoraFiveM/kora_fuel
   ref: main
@@ -404,13 +302,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib]
 # @kora description: Interaction targeting for entities and locations.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 c60293e4e81a2598c676027f313feec47b7e2a0b entryPage=index
-# @kora release: 0.2.1 v0.2.1 84eedcd0c5a5f9b7ba5a9f7c98f4a86b39c47aa8 entryPage=index
-# @kora release: 0.2.0 v0.2.0 881749f4872072a23e49a53986c9306812067102 entryPage=index
-# @kora release: 0.1.1 v0.1.1 46b2c04450a2320cd2f7b2b59d455641774deacd
-# @kora release: 0.1.0 v0.1.0 29c9290c77eb8022f788b7eae7a4f61422f68198
 - action: download_github
   src: https://github.com/KoraFiveM/kora_target
   ref: main
@@ -421,11 +312,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib]
 # @kora description: Interior shells and related utilities.
-# @kora docsPath: docs
-# @kora entryPage: SHELL_GEOMETRY
-# @kora release: 0.2.2 v0.2.2 fad04ff28ee8ccda7012dbe6dde84dbbb3fec1b7 entryPage=index
-# @kora release: 0.2.1 v0.2.1 791cb6b82b1e6f91471ecb1a42a7cdcc5623a1c4 entryPage=index
-# @kora release: 0.1.0 v0.1.0 51d0b4039d87f86ec9787a9f0fad10c011888cc2
 - action: download_github
   src: https://github.com/KoraFiveM/kora_interior
   ref: main
@@ -436,11 +322,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib]
 # @kora description: Synchronised weather and time.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 66cce5bd6253ade856d201f345a9330aa3b41950 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 4fdaa5fa0ba59e46897edab7c9ee59cf220a9ea6 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 ccf4e0c62a55748851bb85cf4aeb3bcb5beff1bc
 - action: download_github
   src: https://github.com/KoraFiveM/kora_weathersync
   ref: main
@@ -471,11 +352,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Police job and related gameplay.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 6c26b9fd42b5581c35a5c946a72535b335cef4ad entryPage=index
-# @kora release: 0.2.1 v0.2.1 78fc211e316e7739d8a3a3544abb8bf9955bf649 entryPage=index
-# @kora release: 0.1.0 v0.1.0 6001e32a46f56853452d55bbc42ccc4e0baf6e9d
 - action: download_github
   src: https://github.com/KoraFiveM/kora_police
   ref: main
@@ -486,11 +362,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Player-owned vehicle garages.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 aabceea36dc3cea8a4b1fc290f185e83721fec79 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 dd20a197f9acdbe88ba52c3e9aa33a1f2e62da62 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 77fe8547796986721e69e88d4c529a39e057e259
 - action: download_github
   src: https://github.com/KoraFiveM/kora_garages
   ref: main
@@ -501,11 +372,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Config-driven XP skills.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 9cf9b0b6bfac7279891f657f6415100380333067 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 ab2d8c84b7cce9dda0a21163f9f7d6ce5d205698 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 acb5102300e94806a3a933ac5b2d18710b7fd48e
 - action: download_github
   src: https://github.com/KoraFiveM/kora_skills
   ref: main
@@ -516,11 +382,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Server-authoritative vehicle dealership.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 178b4e91ded933c15e87c2c064dfb6997eaf34d5 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 0e471169a67c236a490340779dc544ec9f3a808a docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 4634e2dc898a33adc14987a7891b69dcb342b335
 - action: download_github
   src: https://github.com/KoraFiveM/kora_dealership
   ref: main
@@ -531,11 +392,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: In-game job and business creator.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 bdbd286186d858d2e6141fd2573511e7bbf7390d entryPage=index
-# @kora release: 0.2.1 v0.2.1 83ff745ad296360262d8273d327c1a70dc802ccc entryPage=index
-# @kora release: 0.1.0 v0.1.0 0bf4d0dfbedc6bd4a64748192d5e60bf26a5abe6
 - action: download_github
   src: https://github.com/KoraFiveM/kora_jobcreator
   ref: main
@@ -546,12 +402,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Server-authoritative, export-driven crafting.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 f06c38af180d24402c7ba8fbd40ad00dc70edd0f docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 d1d6b135c1a3b7a9a997bdbb4b33ff1eb89bdf53 docsPath=docs entryPage=index
-# @kora release: 0.2.0 v0.2.0 14302cd5843d75e7d35ce0effb6cc5761d2b60b2 entryPage=index
-# @kora release: 0.1.0 v0.1.0 5d0ce7cb3abd6ff138668a76c044f61cb8c65c30
 - action: download_github
   src: https://github.com/KoraFiveM/kora_crafting
   ref: main
@@ -562,12 +412,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Ambulance and medical gameplay.
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 b13aa5de4d24dc795462928a8ff56b1628ab1429 entryPage=index
-# @kora release: 0.2.1 v0.2.1 2572bf66607e052f68be8e2efff931e5d103d3d3 entryPage=index
-# @kora release: 0.2.0 v0.2.0 c444d5df324cc7c32c598d8a25d6f98172aea616 entryPage=index
-# @kora release: 0.1.0 v0.1.0 1654edf612df786d21ceb9ea546dcf86a4f13df0
 - action: download_github
   src: https://github.com/KoraFiveM/kora_ambulance
   ref: main
@@ -578,11 +422,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Freight jobs and delivery contracts.
-# @kora docsPath: README.MD
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 34b208918ef768a9d7fdee3b932a83cf70689c45 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 acfc49aa97967ca5f20c177ce387020e29f214a0 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 28b2df67836f8b7f1c82e69bb697569f52e754e6
 - action: download_github
   src: https://github.com/KoraFiveM/kora_truckerjob
   ref: main
@@ -593,11 +432,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: News job and related activities.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 fb6a2679e6c040ca04b2e09b73093a236285252a docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 004958a58ccb2e55a4de141ec7b61a957535db42 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 2a92a88b6a2bc3cb4460fdff59da7c6a3e66cd6b
 - action: download_github
   src: https://github.com/KoraFiveM/kora_newsjob
   ref: main
@@ -608,12 +442,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: City services and civic interactions.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 1dcd1a82376996021533f2484a285ef25d73c267 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 3074dfe27c3545d92d95f1e0b5ece048df036fe9 docsPath=docs entryPage=index
-# @kora release: 0.2.0 v0.2.0 abde59762431805661cd327df5c4d4a8bfcaecaa entryPage=index
-# @kora release: 0.1.0 v0.1.0 382c1c60a264916840863477562db58ad7a444be
 - action: download_github
   src: https://github.com/KoraFiveM/kora_cityhall
   ref: main
@@ -624,11 +452,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Self-service cosmetic vehicle customisation.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 8ef9b09bd341ad3c1a828353623bb3a6173e6f50 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 a9c61f7a1978d936bd5d0205629bbd2d3ccff124 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 a11e22afd9996375362fa0767fbd2c59c4604322
 - action: download_github
   src: https://github.com/KoraFiveM/kora_customs
   ref: main
@@ -639,12 +462,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Food, drinks and other usable consumables.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 784197c860e640b37b9f642d6330e54c65bb0b0d docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 eb61f6a60a558a2336f505d484d8d0092069933a docsPath=docs entryPage=index
-# @kora release: 0.2.0 v0.2.0 5b53b8148175bf190b436f592b8b669ca84806bf entryPage=index
-# @kora release: 0.1.0 v0.1.0 d3c5018d8d12392d39e8b699201535bf023b5981
 - action: download_github
   src: https://github.com/KoraFiveM/kora_consumables
   ref: main
@@ -655,11 +472,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Player scoreboard.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 cab02a334a214e2fb1d3660b0207dcd2609a3240 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 77aa9f4e73e721105ec232acd16f9adb930a7dd2 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 9fa1267fd6127554f42ebc606553c2f65c4ff5f9
 - action: download_github
   src: https://github.com/KoraFiveM/kora_scoreboard
   ref: main
@@ -670,12 +482,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Pawn shop transactions and gameplay.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 5864d08c4e2fc693a87707602009acc02c4e1145 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 07eda932f961c49d0a37d1aa56166d68cf703b0b docsPath=docs entryPage=index
-# @kora release: 0.2.0 v0.2.0 419585fc17decbb26e309c0909f3ed0e1bea19e3 entryPage=index
-# @kora release: 0.1.0 v0.1.0 0e3f2b8e6103d293ea523ad2051a84667ac267f4
 - action: download_github
   src: https://github.com/KoraFiveM/kora_pawnshop
   ref: main
@@ -686,11 +492,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Fishing activities and related items.
-# @kora docsPath: readme.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 6ed8008f717bef1aa3dadc0b0a3b02992a32fd33 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 e5f0f41ea42aff4119fced955af73f4b7acbb504 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 99a12a06b0c8b3746acfbc8e2744f91df2348887
 - action: download_github
   src: https://github.com/KoraFiveM/kora_fishing
   ref: main
@@ -701,11 +502,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Server-authoritative vehicle keys, locks, ignition and hotwiring.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 fb9a27be022ba7e9ea55e0410c2bf20400200836 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 dd1a65c69bf20933bb948534e3b742faffb3c15d docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 f95ca5185616ae32e2470beda57ba74dadbbdb9b
 - action: download_github
   src: https://github.com/KoraFiveM/kora_vehiclekeys
   ref: main
@@ -716,9 +512,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Metal detecting.
-# @kora release: 0.2.2 v0.2.2 52d28353be177072137f026ee9a5eaecd0552853 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 34deee3c69bcd7e628b991223cec0c4985533b8c docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 af8fe30c62118ac7be85503822ed5276cd2d0c9d
 - action: download_github
   src: https://github.com/KoraFiveM/kora_metaldetecting
   ref: main
@@ -729,11 +522,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Records and operations terminal for jobs.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 e84c87059f487fe86d44f69faf35be88206c7819 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 2fba74c317502234f6343bf62904e9c1f94f4a8f docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 ec54cac0f9e2cbebf8741f12c3f888e5195e089e
 - action: download_github
   src: https://github.com/KoraFiveM/kora_mdt
   ref: main
@@ -744,11 +532,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: Mining activities, tools and items.
-# @kora docsPath: MINING_ITEMS.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 6228bfde8709dc836d437ab985954286f1c14b29 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 388750017296c009fc3a426bf381262794947eee docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 60048dc34960751fc9dca874d5c70d381c6f9dda
 - action: download_github
   src: https://github.com/KoraFiveM/kora_mining
   ref: main
@@ -759,11 +542,6 @@ tasks:
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
 # @kora description: In-game robbery creator.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 d715e0d8b7506ba9cc331fd4b0929520980612a3 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 bd75ee224c860bac13622ec3ae5dd719f7c86e18 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 79d40b189aa3a5522b7f47eb291f0845eb18a820
 - action: download_github
   src: https://github.com/KoraFiveM/kora_robberies
   ref: main
@@ -775,12 +553,6 @@ tasks:
 # @kora group: standalone
 # @kora dependsOn: [kora-lib]
 # @kora description: Player connection queue.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 711b148c053e21573ffb2311d197277ab074e5cb docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 6d7c6be4d4a4481142bb2a667f0dd53d56ea9182 docsPath=docs entryPage=index
-# @kora release: 0.2.0 v0.2.0 32b65a4daf4a4cbc36b170851468e08b3f9a3e8e docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 7e00782bde5c9ce100b18d995f8549f32ffb3fd0
 - action: download_github
   src: https://github.com/KoraFiveM/kora_queue
   ref: main
@@ -791,11 +563,6 @@ tasks:
 # @kora group: standalone
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: Event-driven chat replacement providing the legacy chat identity.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 62479cccc4939c6aa2200a056ca78c2dcd31bc1b docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 0e568be534ddb73d1b4b17bbdc5ef8899898e80f docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 dd4f9825668827294c2531d5c88a378ec66ac398
 - action: download_github
   src: https://github.com/KoraFiveM/kora_chat
   ref: main
@@ -806,12 +573,6 @@ tasks:
 # @kora group: standalone
 # @kora dependsOn: [kora-lib, kora-core]
 # @kora description: First-party voice resource (pma-voice parity).
-# @kora docsPath: docs
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 30606c80c7ebd8307ae6c2feaa475a75213d42f9 entryPage=index
-# @kora release: 0.2.1 v0.2.1 b59c9e841e46d05ed4f8808b7691a869c3d3a849 entryPage=index
-# @kora release: 0.2.0 v0.2.0 f699d3ffae9f5562a59eabd0a41f12b29311cd00 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 9216d90ca981e490c4c610de7ac4319f405d3107
 - action: download_github
   src: https://github.com/KoraFiveM/kora_voice
   ref: main
@@ -822,12 +583,6 @@ tasks:
 # @kora group: standalone
 # @kora dependsOn: [kora-lib]
 # @kora description: In-game emote selection and playback.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 3721b51f395f914ce1f6ccb860ad627e5b1ceb40 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 15da53d1db6df27d54797310a42d5f5d638e73ee docsPath=docs entryPage=index
-# @kora release: 0.2.0 v0.2.0 dc1387a4ad08d139dcce39428e575f6fdcade101 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 0584ea06166091847656232208b78de300b98d80
 - action: download_github
   src: https://github.com/KoraFiveM/kora_emotemenu
   ref: main
@@ -838,11 +593,6 @@ tasks:
 # @kora group: standalone
 # @kora dependsOn: [kora-lib]
 # @kora description: Sound playback and synchronisation.
-# @kora docsPath: README.md
-# @kora entryPage: index
-# @kora release: 0.2.2 v0.2.2 091bde867a2f2eb23f2fe19279a86e426166ec12 docsPath=docs entryPage=index
-# @kora release: 0.2.1 v0.2.1 bb59059e3f0cd9a323e2dbce8c1230872d4a8194 docsPath=docs entryPage=index
-# @kora release: 0.1.0 v0.1.0 b5f98299a7226a9165fdbbcee64f696f0d12459c
 - action: download_github
   src: https://github.com/KoraFiveM/kora_sound
   ref: main
@@ -871,7 +621,6 @@ tasks:
 # @kora kind: optional
 # @kora group: peds
 # @kora description: Kora android fox add-on peds (female and male) with animated tails. Custom licence: check the licence in the kora_peds repository before enabling.
-# @kora release: 1.0.0 v1.0.0 2044a562af599cd876bd8a7a7294c67cc71e5a50
 # - action: download_github
 #   src: https://github.com/KoraFiveM/kora_peds
 #   ref: main
@@ -880,7 +629,7 @@ tasks:
 # @kora id: kora-bridge
 # @kora kind: optional
 # @kora group: bridges
-# @kora dependsOn: [kora-lib, kora-sql, kora-core, kora-inventory]
+# @kora dependsOn: [kora-lib, kora-sql, kora-core, kora-inventory, ox-lib]
 # @kora requires: private
 # @kora description: EXPERIMENTAL ESX Legacy / Qbox compatibility layers (es_extended, qbx_core and helpers) running on Kora. Never run the real resources alongside it. Also uncomment "ensure [bridges]" in server.cfg.
 # - action: download_github
@@ -901,10 +650,9 @@ tasks:
 # @kora id: community-bridge
 # @kora kind: optional
 # @kora group: bridges
-# @kora dependsOn: [kora-lib, oxmysql]
+# @kora dependsOn: [ox-lib, oxmysql]
 # @kora requires: third-party, may need its own setup
 # @kora description: Third-party universal bridge for frameworks, inventories, target and notification systems. Not supported by Kora. Also uncomment "ensure [bridges]" in server.cfg.
-# @kora release: 0.13.6 v0.13.6 8accf38f974067c89e20d1abe816c004ea826dda
 # - action: download_github
 #   src: https://github.com/TheOrderFivem/community_bridge
 #   ref: main
@@ -915,7 +663,6 @@ tasks:
 # @kora group: bridges
 # @kora requires: third-party, may need its own setup
 # @kora description: Third-party helper library used by Loaf Scripts resources. Not supported by Kora. Also uncomment "ensure [bridges]" in server.cfg.
-# @kora release: 1.0.6 v1.0.6 4c1e77c5a25836762eafd9f1e80accfcbd9dde27
 # - action: download_github
 #   src: https://github.com/loaf-scripts/loaf_lib
 #   ref: main
@@ -924,10 +671,9 @@ tasks:
 # @kora id: newb-bridge
 # @kora kind: optional
 # @kora group: bridges
-# @kora dependsOn: [kora-lib, oxmysql]
+# @kora dependsOn: [ox-lib, oxmysql]
 # @kora requires: third-party, may need its own setup
 # @kora description: Third-party framework-agnostic bridge. Not supported by Kora. Also uncomment "ensure [bridges]" in server.cfg.
-# @kora release: 0.0.3 v0.0.3 e8a19f4f70c0b3869531dedee71bdb8acea502ee
 # - action: download_github
 #   src: https://github.com/MrNewb/Newb_Bridge
 #   ref: main
