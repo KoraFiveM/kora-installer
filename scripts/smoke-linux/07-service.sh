@@ -136,6 +136,10 @@ assert "the unit file exists" test -s "$UNITS"
 assert_contains "it runs as $A, the folder's owner" "$(cat "$UNITS")" "User=$A"
 assert_eq "the folder is still $A's" "$A" "$(stat -c '%U' "$SRVS")"
 assert_contains "the ledger says $A owns the service" "$(sudo cat /var/lib/kora/owners.json)" "\"service:kora-smoke-svc\": \"uid:$(id -u $A)\""
+# The service never writes into the person's folder: the panel (here: $A) records the step's result,
+# which is what the undo reads.
+printf '%s\n' "$OUT" | sed -n 's/^DATA //p' | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["created"]))' | sudo -u $A tee "$SRVS/.kora/created.json" >/dev/null
+assert_contains "$A recorded the service in the folder" "$(cat "$SRVS/.kora/created.json")" "kora-smoke-svc.service"
 svc $A admin-step undo --step system.service --dir "$SRVS" --name smoke-svc --game-port 31120 --txadmin-port 41120
 assert_eq "removing it again succeeds" "0" "$CODE"
 assert "the unit file is gone" test ! -e "$UNITS"
