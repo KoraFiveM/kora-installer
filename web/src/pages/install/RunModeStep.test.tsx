@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import InstallWizard from '../InstallWizard'
 import { installMock } from '@/api/mock'
 import { api } from '@/api/client'
-import { renderApp } from '@/test/utils'
+import { renderApp, rememberCfxAccount } from '@/test/utils'
 import { buildRequest, initialForm, runModePatch, stepProblem, stepsFor } from './form'
 
 // These tests are about the steps, not the setup checklist (SetupGate.test.tsx): treat Cfx and GitHub as set up.
@@ -40,6 +40,7 @@ async function toRunMode(user: ReturnType<typeof userEvent.setup>) {
 describe('Install wizard: how the server runs (container mode)', () => {
   it('is not asked where no container engine works (the default world has none)', async () => {
     installMock({ scenario: 'default', speed: 0 })
+    await rememberCfxAccount()
     const user = userEvent.setup()
     await toRunMode(user)
     expect(screen.queryByText('How should this server run?')).not.toBeInTheDocument()
@@ -48,6 +49,7 @@ describe('Install wizard: how the server runs (container mode)', () => {
 
   it('offers a service or a container, and a container changes the database and options pages and what is sent', async () => {
     installMock({ scenario: 'containers', speed: 0 })
+    await rememberCfxAccount()
     const start = vi.spyOn(api.installs, 'start').mockImplementation(() => new Promise(() => {}))
     const user = userEvent.setup()
     await toRunMode(user)
@@ -117,6 +119,7 @@ describe('Install wizard form: run mode', () => {
 describe('Where the run mode shows', () => {
   it('the servers list says "in a container" for the container server only', async () => {
     installMock({ scenario: 'containers', speed: 0 })
+    await rememberCfxAccount()
     const { default: ServersPage } = await import('../ServersPage')
     renderApp(<ServersPage />, '/')
     expect(await screen.findByText('In a container (podman, rootless)')).toBeInTheDocument()
@@ -127,11 +130,13 @@ describe('Where the run mode shows', () => {
     const { default: SystemCheckPage } = await import('../SystemCheckPage')
     const { ToolchainActions } = await import('@/components/ToolchainActions')
     installMock({ scenario: 'default', speed: 0 })
+    await rememberCfxAccount()
     const first = renderApp(<ToolchainActions><SystemCheckPage /></ToolchainActions>, '/system')
     await screen.findByRole('heading', { name: 'Background service' })
     expect(screen.queryByRole('heading', { name: 'Containers' })).not.toBeInTheDocument()
     first.unmount()
     installMock({ scenario: 'containers', speed: 0 })
+    await rememberCfxAccount()
     renderApp(<ToolchainActions><SystemCheckPage /></ToolchainActions>, '/system')
     expect(await screen.findByRole('heading', { name: 'Containers' })).toBeInTheDocument()
     expect(await screen.findByText(/ready to run servers/)).toBeInTheDocument()

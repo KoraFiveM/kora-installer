@@ -1,3 +1,45 @@
+## Kora Installer v0.9.0
+
+The recipe decides what Kora installs, and install problems come as one list.
+
+### What is new
+- **What gets installed comes from the txAdmin recipe.** The same file a txAdmin deploy uses now drives the installer, so the two cannot drift apart. A copy is built in for offline use.
+- **Pick by group.** What a pick needs comes along, and two resources that replace each other cannot be picked together.
+- **All install problems at once.** GitHub sign-in (when you fork), Cfx.re account, licence key, database and folder rights are checked together before anything is created, each with what to do next.
+- **Force update tells you if your changes still fit.** Kora checks the changes it put aside against the new version and says whether `git stash pop` is safe. It never pops for you.
+- **Clones wait for GitHub** when it asks Kora to slow down, and say so.
+
+### Changed
+- `kora install` needs `--cfx-user` or `--cfx-identifier`, like the panel.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Your servers keep working.
+
+## Kora Installer v0.8.6
+
+### What is new
+- **The install wizard asks for your Cfx.re account first.** "Get set up" now has three items: your licence key, your Cfx.re account and GitHub. Type your forum.cfx.re username and press "Check and save". That account becomes the txAdmin admin of every server you install from the panel, so you sign in to txAdmin with Cfx.re. The generated local admin is no longer offered from the panel (`kora install` on the command line is unchanged).
+
+### Fixed
+- **Linux installs from Kora Panel no longer stop at "Register the background service"** with "cannot write install state: Permission denied". The server's service now runs as you, the owner of the server folder, and the folder stays yours.
+- Settings, "Remembered answers": the list is now valid HTML for screen readers.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Your servers keep working. `kora panel restart` loads the new version of the background panel.
+
+## Kora Installer v0.8.5
+
+Sign-in links that work, and Tailscale that tells you what is wrong.
+
+### What is new
+- **Sign-in links no longer fail when two accounts run Kora on one computer.** If another account's Kora Panel already uses port 47120, yours now moves to the next free port and Kora tells you whose panel it is. Before, your panel kept failing to start, and the links Kora printed were refused by the other panel.
+- **Links last 30 minutes and survive a restart.** Each link still works once. Opening it again in a browser that is already signed in just carries on, and an expired link no longer counts towards the "too many attempts" lock.
+- **Tailscale says why it did not let you in.** If your Tailscale account is not on the panel's list, the page now says so (and which account it saw) instead of showing an empty sign-in form.
+- **`kora panel status`.** One command that checks your panel and Tailscale, and prints the command that fixes each problem it finds.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Your servers keep working. Links keep working straight after the update; `kora panel restart` loads the new version of the background panel. If anything looks wrong, `kora panel status` says what to do.
+
 ## Kora Installer v0.8.4
 
 ### What is new

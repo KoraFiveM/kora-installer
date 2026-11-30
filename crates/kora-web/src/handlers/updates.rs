@@ -122,11 +122,16 @@ pub async fn update_apply(State(st): State<AppState>, Path(s): Path<String>, bod
     };
     let skip = names(body.get("skip"), "skip")?;
     let targets = targets(body.get("targets"))?;
+    // Force update: changes of your own are put aside with `git stash` first (never on unless asked).
+    let force = match body.get("force").filter(|v| !v.is_null()) {
+        None => false,
+        Some(v) => v.as_bool().ok_or_else(|| ApiError::bad_request("force must be true or false."))?,
+    };
     let e = known(&st, s.clone()).await?;
     not_busy(&e).await?;
     let make = st.backend.clone();
     st.spawn_job(Op::UpdateApply, Some(s), move |h| {
-        let report = make().apply(&e, scope, ApplyOpts { restart, skip, targets }, &mut |ev| h.event(update_event_json(&ev)))?;
+        let report = make().apply(&e, scope, ApplyOpts { restart, skip, targets, force }, &mut |ev| h.event(update_event_json(&ev)))?;
         Ok(report_json(&report))
     })
 }

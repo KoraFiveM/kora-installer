@@ -15,7 +15,7 @@ const messages = {
   'install.form.pickOneSavedKeys': 'Pick one of your saved keys, or add a new one.',
   'install.form.pasteLicenceKeyLong': 'Paste your licence key. It is a long string of letters and numbers.',
   'install.form.giveKeyNameFind': 'Give the key a name so you can find it next time, or turn off "Save this key".',
-  'install.form.checkCfxReUsername': 'Check the Cfx.re username, or clear the box to skip this step.',
+  'install.form.checkCfxReUsername': 'Type your Cfx.re username and check it: that account signs in to txAdmin.',
   'install.form.signGithubContinue': 'Sign in to GitHub to continue.',
   'install.form.chooseWhereOwnCopies': 'Choose where your own copies go.',
   'install.form.whereResourcesComeFrom': 'Where the resources come from',

@@ -273,7 +273,8 @@ export function stepProblem(step: StepId, f: WizardForm, ctx: ProblemContext): s
       if (f.license.trim().length < 8) return t('install.form.pasteLicenceKeyLong')
       return f.saveKey && !f.saveKeyName.trim() ? t('install.form.giveKeyNameFind') : null
     case 'cfx':
-      return f.cfxFound || !f.cfxUsername.trim() ? null : t('install.form.checkCfxReUsername')
+      // Required: the txAdmin admin is always a Cfx.re account (no generated local admin).
+      return f.cfxFound ? null : t('install.form.checkCfxReUsername')
     case 'github':
       if (!ctx.githubSignedIn) return t('install.form.signGithubContinue')
       return f.githubOwner ? null : t('install.form.chooseWhereOwnCopies')

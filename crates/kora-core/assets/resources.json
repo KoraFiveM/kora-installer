@@ -250,7 +250,7 @@
           "commit": "2005d15143d4f7ef40dc677911f001de8d1e7e90"
         }
       ],
-      "description": "Database-backed modular businesses for qblib: built in-game, live on every client, no restart"
+      "description": "Database-backed modular businesses for Kora: built in-game, live on every client, no restart"
     },
     {
       "id": "kora-chat",
@@ -287,7 +287,7 @@
           "commit": "dd4f9825668827294c2531d5c88a378ec66ac398"
         }
       ],
-      "description": "Event-driven chat replacement providing the legacy chat identity, built on qblib"
+      "description": "Event-driven chat replacement providing the legacy chat identity, built on Kora"
     },
     {
       "id": "kora-cityhall",
@@ -503,7 +503,7 @@
           "commit": "5d0ce7cb3abd6ff138668a76c044f61cb8c65c30"
         }
       ],
-      "description": "Server-authoritative, export-driven crafting for qbcore2"
+      "description": "Server-authoritative, export-driven crafting for Kora"
     },
     {
       "id": "kora-customs",
@@ -540,7 +540,7 @@
           "commit": "a11e22afd9996375362fa0767fbd2c59c4604322"
         }
       ],
-      "description": "Self-service cosmetic vehicle customisation for the qbcore2 stack"
+      "description": "Self-service cosmetic vehicle customisation for the Kora stack"
     },
     {
       "id": "kora-dealership",
@@ -577,7 +577,7 @@
           "commit": "4634e2dc898a33adc14987a7891b69dcb342b335"
         }
       ],
-      "description": "Server-authoritative vehicle dealership for qbcore2"
+      "description": "Server-authoritative vehicle dealership for Kora"
     },
     {
       "id": "kora-dispatch",
@@ -649,7 +649,7 @@
           "commit": "5c60ce2cb480883acd94c431d06c08fd07405174"
         }
       ],
-      "description": "Server-authoritative qblib-native door locking for FiveM"
+      "description": "Server-authoritative Kora-native door locking for FiveM"
     },
     {
       "id": "kora-drugs",
@@ -810,7 +810,7 @@
           "commit": "7df990967dc193ad1a8fb285ccaaf8ac766475e3"
         }
       ],
-      "description": "Vehicle fuel and EV charging for qblib"
+      "description": "Vehicle fuel and EV charging for Kora"
     },
     {
       "id": "kora-garages",
@@ -847,7 +847,7 @@
           "commit": "77fe8547796986721e69e88d4c529a39e057e259"
         }
       ],
-      "description": "Player-owned vehicle garages for the qbcore2 framework stack"
+      "description": "Player-owned vehicle garages for the Kora framework stack"
     },
     {
       "id": "kora-hud",
@@ -994,7 +994,7 @@
           "commit": "0bf4d0dfbedc6bd4a64748192d5e60bf26a5abe6"
         }
       ],
-      "description": "qblib-native in-game job and business creator"
+      "description": "Kora-native in-game job and business creator"
     },
     {
       "id": "kora-loading",
@@ -1408,7 +1408,7 @@
           "commit": "79d40b189aa3a5522b7f47eb291f0845eb18a820"
         }
       ],
-      "description": "In-game robbery creator for qblib-based FiveM servers"
+      "description": "In-game robbery creator for Kora-based FiveM servers"
     },
     {
       "id": "kora-scoreboard",
@@ -1759,7 +1759,7 @@
           "commit": "f95ca5185616ae32e2470beda57ba74dadbbdb9b"
         }
       ],
-      "description": "Server-authoritative vehicle keys, locks, ignition, and hotwiring for qblib/qbcore"
+      "description": "Server-authoritative vehicle keys, locks, ignition, and hotwiring for Kora/qbcore"
     },
     {
       "id": "kora-voice",
@@ -1801,7 +1801,7 @@
           "commit": "9216d90ca981e490c4c610de7ac4319f405d3107"
         }
       ],
-      "description": "First-party voice resource (pma-voice parity) for the qbcore2 framework stack"
+      "description": "First-party voice resource (pma-voice parity) for the Kora framework stack"
     },
     {
       "id": "kora-weathersync",
@@ -2341,6 +2341,29 @@
         }
       ],
       "description": "A framework-agnostic bridge that connects your resources to frameworks, inventories and other resources through one API. Third-party library, not supported by Kora; it may need its own setup."
+    },
+    {
+      "id": "kora-peds",
+      "title": "Kora Peds",
+      "repository": "https://github.com/KoraFiveM/kora_peds.git",
+      "path": "[peds]/kora_peds",
+      "group": "other",
+      "kind": "optional",
+      "defaultOn": true,
+      "branch": "main",
+      "order": 75,
+      "docsPath": null,
+      "entryPage": "index",
+      "latest": "1.0.0",
+      "docsAvailable": false,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "tag": "v1.0.0",
+          "commit": "2044a562af599cd876bd8a7a7294c67cc71e5a50"
+        }
+      ],
+      "description": "Kora android fox add-on peds (female and male) with animated tails. Optional, installed by default."
     }
   ]
 }

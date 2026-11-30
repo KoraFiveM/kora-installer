@@ -241,7 +241,7 @@ pub(crate) fn start_and_wait(home: &std::path::Path, ports: &dyn PortCheck) -> R
     let port = background_port_for(None, home, ports)?;
     println!("Starting Kora Panel in the background (it also starts by itself when you sign in) ...");
     let link = start_background_service(home, port, svc_tailscale(home))?;
-    if !launch::wait_for_panel(port, SETUP_WAIT, std::time::Duration::from_millis(250), ports) {
+    if !crate::cmd::panel_running::wait_for_ours(port, &link, SETUP_WAIT, ports) {
         return Err(format!("it did not answer within {} seconds", SETUP_WAIT.as_secs()));
     }
     Ok((port, link))
@@ -286,7 +286,7 @@ fn start_as_normal_user(landing: Landing, no_open: bool, home: &std::path::Path,
         }
         Err(_) => false,
     };
-    if started && launch::wait_for_panel(port, SETUP_WAIT, std::time::Duration::from_millis(250), ports) {
+    if started && crate::cmd::panel_running::wait_for_ours(port, &svc::link(home).unwrap_or_default(), SETUP_WAIT, ports) {
         if let Ok(link) = svc::link(home) {
             present(landing, port, &link, no_open);
             return 0;

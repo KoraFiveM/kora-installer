@@ -211,13 +211,107 @@ pub fn parse_link_code(response: &str) -> Result<String, String> {
     }
 }
 
-/// The best link to sign in to the panel on `port`: a one-time code when the panel gives one,
-/// else (an older panel, or it is not answering) the token link.
+/// The best link to sign in to the panel on `port` (started with `token`): a one-time code.
+///
+/// A panel of this version (or none yet: it is starting, and runs this same program) accepts codes
+/// signed with the token, so the code is made here and nothing can fail on the way. An older panel
+/// (still running right after `kora self-update`) is asked for a code; if it gives none, the token link.
 pub fn fresh_link(port: u16, token: &str) -> String {
-    match request_link_code(port, token) {
-        Ok(code) => code_link(port, &code),
-        Err(_) => sign_in_link(port, token),
+    fresh_link_with(port, token, &SystemPorts)
+}
+
+/// [`fresh_link`] with the port checks given.
+pub fn fresh_link_with(port: u16, token: &str, ports: &dyn PortCheck) -> String {
+    match ports.kora_instance(port) {
+        // A panel of this version (it says who it is), or none yet: it takes codes signed with the token.
+        Some(Some(_)) | None => code_link(port, &crate::security::mint_link_code(token, unix_now())),
+        // An older panel (still running right after `kora self-update`) only knows the codes it made itself.
+        Some(None) => match request_link_code(port, token) {
+            Ok(code) => code_link(port, &code),
+            Err(_) => sign_in_link(port, token),
+        },
     }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Whose Kora Panel answers on a port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelAt {
+    /// Nothing that looks like a Kora Panel.
+    Nothing,
+    /// The panel started with our token.
+    Ours,
+    /// A Kora Panel started with another token: another account's, or ours from before `--new-token`.
+    Other,
+    /// A Kora Panel too old to say which it is (treated as ours, as before).
+    Older,
+}
+
+/// Whose Kora Panel answers on 127.0.0.1:`port`, for a panel started with `token`.
+pub fn panel_at(ports: &dyn PortCheck, port: u16, token: &str) -> PanelAt {
+    match ports.kora_instance(port) {
+        None => PanelAt::Nothing,
+        // Too old to say who it is: ask whether it takes our token (a refused token on this computer is
+        // not counted as a failed sign-in, and nothing is made).
+        Some(None) => match ports.accepts_token(port, token) {
+            Some(true) => PanelAt::Ours,
+            Some(false) => PanelAt::Other,
+            None => PanelAt::Older,
+        },
+        Some(Some(id)) if crate::security::ct_eq(&id, &crate::security::instance_id(token)) => PanelAt::Ours,
+        Some(Some(_)) => PanelAt::Other,
+    }
+}
+
+/// Is the Kora Panel on `port` ours (or too old to tell)?
+pub fn is_our_panel(ports: &dyn PortCheck, port: u16, token: &str) -> bool {
+    matches!(panel_at(ports, port, token), PanelAt::Ours | PanelAt::Older)
+}
+
+/// Wait until OUR panel (started with `token`) answers on `port`, checking every `every`, for at most
+/// `timeout`. Another account's panel on the same port does not count.
+pub fn wait_for_our_panel(port: u16, token: &str, timeout: Duration, every: Duration, ports: &dyn PortCheck) -> bool {
+    let start = Instant::now();
+    loop {
+        if is_our_panel(ports, port, token) {
+            return true;
+        }
+        if start.elapsed() >= timeout {
+            return false;
+        }
+        std::thread::sleep(every);
+    }
+}
+
+/// The account that listens on 127.0.0.1:`port` (Linux, from `/proc/net/tcp`), for messages such as
+/// "port 47120 is used by the Kora Panel of the account kora". `None` elsewhere or when unknown.
+pub fn port_owner(port: u16) -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let uid = ["/proc/net/tcp", "/proc/net/tcp6"].iter().find_map(|f| listen_uid(&std::fs::read_to_string(f).ok()?, port))?;
+    user_name(&std::fs::read_to_string("/etc/passwd").ok()?, uid).or_else(|| Some(format!("uid {uid}")))
+}
+
+/// The uid of the socket listening on `port` in a `/proc/net/tcp` table.
+pub fn listen_uid(table: &str, port: u16) -> Option<u32> {
+    let want = format!(":{port:04X}");
+    table.lines().skip(1).find_map(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        // sl local_address rem_address st tx_queue:rx_queue tr:tm->when retrnsmt uid ...
+        (f.len() > 7 && f[1].ends_with(&want) && f[3] == "0A").then(|| f[7].parse().ok()).flatten()
+    })
+}
+
+/// The name of `uid` in an `/etc/passwd` text.
+pub fn user_name(passwd: &str, uid: u32) -> Option<String> {
+    passwd.lines().find_map(|l| {
+        let f: Vec<&str> = l.split(':').collect();
+        (f.len() > 2 && f[2].parse::<u32>().ok() == Some(uid)).then(|| f[0].to_string())
+    })
 }
 
 /// What to print once the panel is up. `opened` is the browser result (`None`: not tried).
@@ -238,7 +332,7 @@ pub fn ready_message(link: &str, port: u16, headless: bool, opened: Option<&Resu
         out.push("then open the link above in your browser there.".into());
     }
     if link.contains("#code=") {
-        out.push("The link works once, within 10 minutes. Get a new one with `kora panel --print-link`.".into());
+        out.push("The link works once, within 30 minutes. Get a new one with `kora panel --print-link`.".into());
     } else {
         out.push("The link contains your sign-in token: keep it private. Show it again with `kora panel --print-link`.".into());
     }
@@ -251,6 +345,16 @@ pub trait PortCheck {
     fn is_free(&self, port: u16) -> bool;
     /// A Kora Panel answers on 127.0.0.1:`port`.
     fn is_kora_panel(&self, port: u16) -> bool;
+    /// The Kora Panel on `port` and which one it is ([`crate::security::instance_id`]): `None` when no
+    /// Kora Panel answers, `Some(None)` for one too old to say. Fakes that do not care: every panel is ours.
+    fn kora_instance(&self, port: u16) -> Option<Option<String>> {
+        self.is_kora_panel(port).then_some(None)
+    }
+    /// Does the Kora Panel on `port` take `token` (`None`: cannot tell)? Only asked of panels too old
+    /// to send their instance.
+    fn accepts_token(&self, _port: u16, _token: &str) -> Option<bool> {
+        None
+    }
 }
 
 pub struct SystemPorts;
@@ -264,14 +368,51 @@ impl PortCheck for SystemPorts {
     fn is_kora_panel(&self, port: u16) -> bool {
         probe_meta(port).is_some_and(|r| looks_like_kora_meta(&r))
     }
+    fn kora_instance(&self, port: u16) -> Option<Option<String>> {
+        let r = probe_meta(port)?;
+        looks_like_kora_meta(&r).then(|| instance_of(&r))
+    }
+    fn accepts_token(&self, port: u16, token: &str) -> Option<bool> {
+        if token.is_empty() {
+            return None;
+        }
+        let r = probe_meta_as(port, Some(token))?;
+        meta_identity(&r)
+    }
+}
+
+/// From a raw `GET /api/v1/meta` answer: did it see us signed in (`identity` set)? `None` when it is
+/// not a Kora Panel's answer.
+pub fn meta_identity(response: &str) -> Option<bool> {
+    if !looks_like_kora_meta(response) {
+        return None;
+    }
+    let (_, body) = response.split_once("\r\n\r\n")?;
+    let v: serde_json::Value = serde_json::from_str(body.trim()).ok()?;
+    Some(v["identity"].is_object())
+}
+
+/// The instance header of a raw `GET /api/v1/meta` response, if it has one.
+pub fn instance_of(response: &str) -> Option<String> {
+    let (head, _) = response.split_once("\r\n\r\n")?;
+    head.lines().skip(1).find_map(|l| {
+        let (k, v) = l.split_once(':')?;
+        let v = v.trim();
+        (k.trim().eq_ignore_ascii_case(crate::security::INSTANCE_HEADER) && !v.is_empty() && v.len() <= 64 && v.bytes().all(|b| b.is_ascii_hexdigit())).then(|| v.to_ascii_lowercase())
+    })
 }
 
 fn probe_meta(port: u16) -> Option<String> {
+    probe_meta_as(port, None)
+}
+
+fn probe_meta_as(port: u16, token: Option<&str>) -> Option<String> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
     s.set_write_timeout(Some(Duration::from_secs(2))).ok()?;
-    let req = format!("GET /api/v1/meta HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: application/json\r\nConnection: close\r\n\r\n");
+    let auth = token.map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
+    let req = format!("GET /api/v1/meta HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: application/json\r\n{auth}Connection: close\r\n\r\n");
     s.write_all(req.as_bytes()).ok()?;
     let mut buf = Vec::new();
     let _ = s.take(64 * 1024).read_to_end(&mut buf);
@@ -457,8 +598,17 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_link_asks_the_panel_and_falls_back_to_the_token() {
+    fn an_older_panel_is_asked_for_a_code_and_falls_back_to_the_token() {
         use std::net::TcpListener;
+        struct Older;
+        impl PortCheck for Older {
+            fn is_free(&self, _: u16) -> bool {
+                false
+            }
+            fn is_kora_panel(&self, _: u16) -> bool {
+                true
+            }
+        }
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         let server = std::thread::spawn(move || {
@@ -469,12 +619,76 @@ mod tests {
             c.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"code\":\"feedfacefeedfacefeedfacefeedface\"}").unwrap();
             req
         });
-        assert_eq!(fresh_link(port, "tok"), format!("http://127.0.0.1:{port}/#code=feedfacefeedfacefeedfacefeedface"));
+        assert_eq!(fresh_link_with(port, "tok", &Older), format!("http://127.0.0.1:{port}/#code=feedfacefeedfacefeedfacefeedface"));
         let req = server.join().unwrap();
         assert!(req.starts_with("POST /api/v1/session/link ") && req.contains("Authorization: Bearer tok"), "{req}");
-        // Nobody answering: the token link, so the person is never left without a way in.
+        // An older panel that does not answer: the token link, so the person is never left without a way in.
         let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        assert_eq!(fresh_link(free, "tok"), format!("http://127.0.0.1:{free}/#token=tok"));
+        assert_eq!(fresh_link_with(free, "tok", &Older), format!("http://127.0.0.1:{free}/#token=tok"));
+    }
+
+    #[test]
+    fn our_own_panel_gets_a_code_made_here_without_asking_it() {
+        struct One(Option<Option<String>>);
+        impl PortCheck for One {
+            fn is_free(&self, _: u16) -> bool {
+                false
+            }
+            fn is_kora_panel(&self, _: u16) -> bool {
+                self.0.is_some()
+            }
+            fn kora_instance(&self, _: u16) -> Option<Option<String>> {
+                self.0.clone()
+            }
+        }
+        let ours = One(Some(Some(crate::security::instance_id("tok"))));
+        assert_eq!(panel_at(&ours, 1, "tok"), PanelAt::Ours);
+        assert_eq!(panel_at(&One(Some(Some(crate::security::instance_id("other")))), 1, "tok"), PanelAt::Other);
+        assert_eq!(panel_at(&One(Some(None)), 1, "tok"), PanelAt::Older);
+        struct OldPanel(Option<bool>);
+        impl PortCheck for OldPanel {
+            fn is_free(&self, _: u16) -> bool {
+                false
+            }
+            fn is_kora_panel(&self, _: u16) -> bool {
+                true
+            }
+            fn accepts_token(&self, _: u16, _: &str) -> Option<bool> {
+                self.0
+            }
+        }
+        assert_eq!(panel_at(&OldPanel(Some(true)), 1, "tok"), PanelAt::Ours, "an older panel that takes our token");
+        // ...is still asked for its own kind of code: it cannot check a signed one. (Nothing answers on this
+        // port, so the request fails and the token link is the way in.)
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        assert_eq!(fresh_link_with(free, "tok", &OldPanel(Some(true))), format!("http://127.0.0.1:{free}/#token=tok"));
+        assert_eq!(panel_at(&OldPanel(Some(false)), 1, "tok"), PanelAt::Other, "an older panel of another account");
+        let meta = |identity: &str| format!("HTTP/1.1 200 OK\r\n\r\n{{\"api\":1,\"ops\":[],\"version\":\"0.8.4\",\"identity\":{identity}}}");
+        assert_eq!(meta_identity(&meta("{\"name\":\"local\"}")), Some(true));
+        assert_eq!(meta_identity(&meta("null")), Some(false));
+        assert_eq!(meta_identity("HTTP/1.1 200 OK\r\n\r\n{}"), None);
+        assert_eq!(panel_at(&One(None), 1, "tok"), PanelAt::Nothing);
+        assert!(!is_our_panel(&One(Some(Some(crate::security::instance_id("other")))), 1, "tok"), "another account's panel is not ours");
+        for p in [ours, One(None)] {
+            let link = fresh_link_with(47120, "tok", &p);
+            let code = link.strip_prefix("http://127.0.0.1:47120/#code=").unwrap();
+            assert!(crate::security::LinkCodes::new("tok").consume(code), "{link}");
+        }
+    }
+
+    #[test]
+    fn the_instance_header_and_the_port_owner_are_read_strictly() {
+        let r = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nX-Kora-Instance: 0123ABCDef456789\r\n\r\n{}";
+        assert_eq!(instance_of(r).as_deref(), Some("0123abcdef456789"));
+        assert_eq!(instance_of("HTTP/1.1 200 OK\r\nx-kora-instance: <script>\r\n\r\n{}"), None);
+        assert_eq!(instance_of("HTTP/1.1 200 OK\r\n\r\n{}"), None);
+        let table = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n\
+   0: 0100007F:B810 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1004        0 1 1 0000000000000000 100 0 0 10 0\n\
+   1: 0100007F:B811 0100007F:B810 01 00000000:00000000 00:00000000 00000000  1005        0 2 1 0000000000000000 100 0 0 10 0\n";
+        assert_eq!(listen_uid(table, 47120), Some(1004));
+        assert_eq!(listen_uid(table, 47121), None, "only listening sockets");
+        assert_eq!(user_name("root:x:0:0::/root:/bin/bash\nkora:x:1004:1004::/home/kora:/bin/sh\n", 1004).as_deref(), Some("kora"));
+        assert_eq!(user_name("root:x:0:0::/root:/bin/bash\n", 1004), None);
     }
 
     struct Fake {

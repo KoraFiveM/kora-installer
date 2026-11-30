@@ -14,7 +14,7 @@ function Show-StartLogs {
     foreach ($f in "$srv\.kora\server.log") { if (Test-Path $f) { Write-Host "== $f"; Get-Content $f -Tail 60 } }
 }
 
-$r = Invoke-Native $kora @('install', '--name', $name, '--dir', $srv, '--game-port', '31120', '--txadmin-port', '41120', '--db', 'skip', '--start', '-y')
+$r = Invoke-Native $kora @('install', '--cfx-identifier', 'fivem:1', '--name', $name, '--dir', $srv, '--game-port', '31120', '--txadmin-port', '41120', '--db', 'skip', '--start', '-y')
 Show 'kora install --start' $r
 if ($r.Code -ne 0) { Show-StartLogs }
 Assert-That ($r.Code -eq 0) 'kora install --start exits 0'

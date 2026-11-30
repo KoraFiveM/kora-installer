@@ -46,6 +46,9 @@ pub fn plan_for(dir: &Path, platform: Platform, rn: &dyn CommandRunner, ids: &dy
             if created.service_unit.is_none() && created.service_account.is_none() {
                 return none("this server does not run as an account of its own");
             }
+            if created.service_runs_as_owner {
+                return none("the server runs as the folder's owner, so its files are already its own");
+            }
             let expected = account::account_name(&slug);
             if created.service_account.as_deref().is_some_and(|r| r != expected) {
                 return Err(fail(format!("the folder's records name a different account than the one Kora makes for this server ('{expected}'), so nothing was handed over")));
@@ -153,6 +156,14 @@ mod tests {
         let gone = FakeRunner::default();
         gone.respond("id -u", 1, "");
         assert!(plan_for(d.path(), Platform::Linux, &gone, &ids, 1000).unwrap_err().message.contains("does not exist"));
+    }
+
+    #[test]
+    fn a_server_that_runs_as_the_folders_owner_is_never_handed_to_anyone() {
+        let c = Created { service_unit: Some("/etc/systemd/system/kora-my-server.service".into()), service_account: Some("jo".into()), service_runs_as_owner: true, ..Default::default() };
+        let d = folder(Some(&c));
+        let (plan, out) = plan_for(d.path(), Platform::Linux, &FakeRunner::default(), &ids, 1000).unwrap();
+        assert!(plan.steps.is_empty() && matches!(out, Outcome::NotNeeded(_)), "{out:?}");
     }
 
     #[test]

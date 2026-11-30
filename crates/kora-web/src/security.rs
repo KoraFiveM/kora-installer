@@ -91,54 +91,159 @@ impl Limiter {
 }
 
 /// How long a sign-in link code works.
-pub const LINK_CODE_TTL: Duration = Duration::from_secs(10 * 60);
-/// Codes kept at once; minting another drops the oldest.
-pub const LINK_CODES_MAX: usize = 32;
+pub const LINK_CODE_TTL: Duration = Duration::from_secs(30 * 60);
+/// Used codes remembered at once (each only until it would have expired anyway).
+pub const LINK_CODES_MAX: usize = 4096;
+
+/// What became of a sign-in code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodeUse {
+    /// Good: the code is now used up.
+    Accepted,
+    /// A real code of this panel, but it has expired or was already used. Not a guess, so it is not
+    /// counted as a failed attempt.
+    Stale,
+    /// Not a code of this panel.
+    Invalid,
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn link_mac(key: &[u8], expiry_hex: &str, nonce_hex: &str) -> [u8; 16] {
+    use hmac::{Hmac, KeyInit, Mac};
+    let mut m = <Hmac<sha2::Sha256> as KeyInit>::new_from_slice(key).expect("HMAC takes any key length");
+    m.update(b"kora-link-v2\0");
+    m.update(expiry_hex.as_bytes());
+    m.update(b".");
+    m.update(nonce_hex.as_bytes());
+    let full = m.finalize().into_bytes();
+    let mut out = [0u8; 16];
+    out.copy_from_slice(&full[..16]);
+    out
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// A sign-in code for the panel whose launch token is `token`, valid until `now + LINK_CODE_TTL`.
+///
+/// The code is signed with the token (HMAC-SHA256), so anything that knows the token makes codes the
+/// panel accepts: `kora panel --print-link` does not need the panel to answer, and codes keep working
+/// across a restart of the panel. Shape: 10 hex digits of expiry (unix seconds), 16 of nonce, 32 of MAC.
+pub fn mint_link_code(token: &str, now_unix: u64) -> String {
+    let expiry = format!("{:010x}", now_unix + LINK_CODE_TTL.as_secs());
+    let nonce = random_hex_bytes(8);
+    let mac = hex(&link_mac(token.as_bytes(), &expiry, &nonce));
+    format!("{expiry}{nonce}{mac}")
+}
+
+/// A short public name for the panel started with `token` (a hash: it says nothing about the token).
+/// The panel sends it to callers on this computer, so `kora` can tell its own panel from another
+/// account's Kora Panel on the same port.
+pub fn instance_id(token: &str) -> String {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    h.update(b"kora-panel-instance\0");
+    h.update(token.as_bytes());
+    hex(&h.finalize()[..8])
+}
+
+/// The response header carrying [`instance_id`] (on `GET /api/v1/meta`, for callers on this computer).
+pub const INSTANCE_HEADER: &str = "x-kora-instance";
 
 /// One-time codes for sign-in links (`/#code=...`), so the long-lived launch token never ends up in an
 /// address bar, the browser history or a screenshot. Each code works once, for [`LINK_CODE_TTL`].
+///
+/// Codes are signed with the launch token ([`mint_link_code`]); only the used ones are remembered, in
+/// memory and (for the real panel) in a small file, so a used code stays used after a restart.
 pub struct LinkCodes {
-    codes: Mutex<VecDeque<(String, Instant)>>,
+    key: Vec<u8>,
+    used: Mutex<VecDeque<(String, u64)>>,
     clock: Clock,
+    /// `(instant, unix seconds)` at creation: the unix time is derived from `clock`, so tests can step it.
+    epoch: (Instant, u64),
+    persist: Option<std::path::PathBuf>,
 }
 
 impl Default for LinkCodes {
     fn default() -> Self {
-        Self::with_clock(Arc::new(Instant::now))
+        Self::new(&random_hex())
     }
 }
 
 impl LinkCodes {
-    pub fn with_clock(clock: Clock) -> Self {
-        Self { codes: Mutex::new(VecDeque::new()), clock }
+    /// Codes signed with `token` (the panel's launch token).
+    pub fn new(token: &str) -> Self {
+        Self::with_clock(token, Arc::new(Instant::now))
     }
-    fn lock(&self) -> std::sync::MutexGuard<'_, VecDeque<(String, Instant)>> {
-        self.codes.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    pub fn with_clock(token: &str, clock: Clock) -> Self {
+        let epoch = (clock(), unix_now());
+        Self { key: token.as_bytes().to_vec(), used: Mutex::new(VecDeque::new()), clock, epoch, persist: None }
     }
-    /// A new code (128 random bits, hex).
+    /// Remember used codes in `path` too (read now, written on every use).
+    pub fn persist_used(mut self, path: std::path::PathBuf) -> Self {
+        let now = self.now();
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            let mut g = self.used.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            for line in text.lines() {
+                if let Some((n, e)) = line.split_once(' ') {
+                    if let Ok(e) = e.parse::<u64>() {
+                        if e > now && n.len() == 16 && n.bytes().all(|b| b.is_ascii_hexdigit()) {
+                            g.push_back((n.to_string(), e));
+                        }
+                    }
+                }
+            }
+        }
+        self.persist = Some(path);
+        self
+    }
+    fn now(&self) -> u64 {
+        self.epoch.1 + (self.clock)().saturating_duration_since(self.epoch.0).as_secs()
+    }
+    /// A new code, valid for [`LINK_CODE_TTL`].
     pub fn mint(&self) -> String {
-        let code = random_hex_bytes(16);
-        let now = (self.clock)();
-        let mut g = self.lock();
-        g.retain(|(_, until)| now < *until);
+        mint_link_code(std::str::from_utf8(&self.key).unwrap_or_default(), self.now())
+    }
+    /// Use up `code`: [`CodeUse::Accepted`] once, if it is a code of this panel and has not expired.
+    pub fn check(&self, code: &str) -> CodeUse {
+        let code = code.trim();
+        if code.len() != 58 || !code.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return CodeUse::Invalid;
+        }
+        let code = code.to_ascii_lowercase();
+        let (expiry_hex, rest) = code.split_at(10);
+        let (nonce, mac) = rest.split_at(16);
+        if !ct_eq(&hex(&link_mac(&self.key, expiry_hex, nonce)), mac) {
+            return CodeUse::Invalid;
+        }
+        let Ok(expiry) = u64::from_str_radix(expiry_hex, 16) else { return CodeUse::Invalid };
+        let now = self.now();
+        // A code from the future (longer than one lifetime) was not made by `mint`.
+        if expiry <= now || expiry > now + LINK_CODE_TTL.as_secs() + 60 {
+            return CodeUse::Stale;
+        }
+        let mut g = self.used.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        g.retain(|(_, until)| *until > now);
+        if g.iter().any(|(n, _)| n == nonce) {
+            return CodeUse::Stale;
+        }
         while g.len() >= LINK_CODES_MAX {
             g.pop_front();
         }
-        g.push_back((code.clone(), now + LINK_CODE_TTL));
-        code
-    }
-    /// Use up `code`: true once, if it was minted here and has not expired.
-    pub fn consume(&self, code: &str) -> bool {
-        let now = (self.clock)();
-        let mut g = self.lock();
-        g.retain(|(_, until)| now < *until);
-        match g.iter().position(|(c, _)| ct_eq(c, code)) {
-            Some(i) => {
-                g.remove(i);
-                true
-            }
-            None => false,
+        g.push_back((nonce.to_string(), expiry));
+        if let Some(p) = &self.persist {
+            let text: String = g.iter().map(|(n, e)| format!("{n} {e}\n")).collect();
+            let _ = std::fs::write(p, text);
         }
+        CodeUse::Accepted
+    }
+    /// Use up `code`: true once, if it is a code of this panel and has not expired.
+    pub fn consume(&self, code: &str) -> bool {
+        self.check(code) == CodeUse::Accepted
     }
 }
 
@@ -862,28 +967,50 @@ mod tests {
     #[test]
     fn link_codes_work_once_and_expire() {
         let (c, off) = clock();
-        let codes = LinkCodes::with_clock(c);
+        let codes = LinkCodes::with_clock("tok", c);
         let a = codes.mint();
-        assert_eq!(a.len(), 32);
+        assert_eq!(a.len(), 58);
         assert!(a.bytes().all(|b| b.is_ascii_hexdigit()));
-        assert!(!codes.consume("nope") && !codes.consume(""));
+        assert_eq!(codes.check("nope"), CodeUse::Invalid);
+        assert_eq!(codes.check(""), CodeUse::Invalid);
         assert!(codes.consume(&a), "a fresh code works");
-        assert!(!codes.consume(&a), "but only once");
+        assert_eq!(codes.check(&a), CodeUse::Stale, "but only once (and a second try is not a guess)");
         let b = codes.mint();
         *off.lock().unwrap() += LINK_CODE_TTL;
-        assert!(!codes.consume(&b), "expired after ten minutes");
+        assert_eq!(codes.check(&b), CodeUse::Stale, "expired");
         let c2 = codes.mint();
         *off.lock().unwrap() += LINK_CODE_TTL - Duration::from_secs(1);
         assert!(codes.consume(&c2), "still fine just before");
     }
 
     #[test]
-    fn link_codes_keep_only_the_newest() {
-        let codes = LinkCodes::default();
-        let first = codes.mint();
-        let rest: Vec<String> = (0..LINK_CODES_MAX).map(|_| codes.mint()).collect();
-        assert!(!codes.consume(&first), "the oldest was dropped");
-        assert!(rest.iter().all(|c| codes.consume(c)));
+    fn link_codes_are_signed_with_the_token_and_survive_a_restart() {
+        let a = LinkCodes::new("tok-a");
+        let code = mint_link_code("tok-a", unix_now());
+        assert_eq!(LinkCodes::new("tok-b").check(&code), CodeUse::Invalid, "another panel's code");
+        let mut tampered = code.clone().into_bytes();
+        tampered[57] = if tampered[57] == b'0' { b'1' } else { b'0' };
+        assert_eq!(a.check(std::str::from_utf8(&tampered).unwrap()), CodeUse::Invalid);
+        // A longer life than minting gives is refused even with a good MAC.
+        let far = format!("{:010x}", unix_now() + 10 * LINK_CODE_TTL.as_secs());
+        let nonce = "0123456789abcdef";
+        let forged = format!("{far}{nonce}{}", hex(&link_mac(b"tok-a", &far, nonce)));
+        assert_eq!(a.check(&forged), CodeUse::Stale);
+        // Made by `kora` with the token (the panel was not asked), used, and still used after a restart.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("used");
+        assert!(LinkCodes::new("tok-a").persist_used(path.clone()).consume(&code.to_ascii_uppercase()));
+        assert_eq!(LinkCodes::new("tok-a").persist_used(path.clone()).check(&code), CodeUse::Stale);
+        assert!(LinkCodes::new("tok-a").persist_used(path).consume(&mint_link_code("tok-a", unix_now())));
+    }
+
+    #[test]
+    fn the_instance_id_names_the_token_without_giving_it_away() {
+        let a = instance_id("tok-a");
+        assert_eq!(a.len(), 16);
+        assert_eq!(a, instance_id("tok-a"));
+        assert_ne!(a, instance_id("tok-b"));
+        assert!(!a.contains("tok"));
     }
 
     #[test]

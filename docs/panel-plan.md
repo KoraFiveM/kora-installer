@@ -69,7 +69,7 @@ All routes are under `/api/v1`. `{s}` is the server's registry name, percent-enc
 | resource_ensure | POST /servers/{s}/ensure | `{name, restart}` |
 | resource_control | POST /servers/{s}/resources/{name}/control | `{action: start\|stop\|restart}` for an installed resource → `{message}`. Queues `start`/`stop`/`ensure <name>` through the console helper; 409 when the server is stopped or the console is off; `kora_console` cannot be stopped. Operator or above. |
 | update_preview | POST /servers/{s}/update/preview | `{scope}`; job |
-| update_apply | POST /servers/{s}/update/apply | `{scope, restart, skip, targets?}` (restart defaults to `when_quiet`; `targets` = the preview's `{id: commit}` to apply exactly); job with events; 409 while another update runs for the server |
+| update_apply | POST /servers/{s}/update/apply | `{scope, restart, skip, targets?, force?}` (restart defaults to `when_quiet`; `targets` = the preview's `{id: commit}` to apply exactly; `force: true` stashes uncommitted changes in resources that have something to pull, then updates them, and those resources must be in `targets` when it is given); job with events; 409 while another update runs for the server |
 | update_auto | POST /servers/{s}/update/auto | job |
 | snapshots_list | GET /servers/{s}/snapshots | |
 | snapshot_rollback | POST /servers/{s}/snapshots/{id}/rollback | `{force?}` (roll back even resources with uncommitted changes); job; 409 while another update runs |

@@ -5,6 +5,51 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-29
+
+What Kora installs now comes from the txAdmin recipe, every install problem is listed at once with what to do about it, and force update tells you whether your kept-aside changes still fit.
+
+### Added
+- **The resource list comes from the recipe.** Kora reads `recipe.yaml` of the txAdminRecipe repository (its `# @kora` lines say each resource's id, kind, group, dependencies and conflicts) instead of a hard-coded list. A copy of the recipe is built into the installer for when GitHub cannot be reached; the screen then says so. Release pins (the exact commits of released versions) still come from the catalogue, joined by id. A resource without a pin installs from its `main` branch.
+- **Groups with dependencies and conflicts in the install picker.** Resources are shown by group (Framework, Gameplay, Standalone, Maps, Peds, Compatibility, Bridges, Tools). What a pick needs is ticked for you and locked while something needs it. Two resources that replace each other (`conflictsWith`) cannot be picked together: Kora says which two and asks you to untick one (panel, `kora install --resources` and the API).
+- **One list of everything that is not ready.** Before an install creates anything, Kora checks, together: GitHub sign-in (only when you fork), your Cfx.re account, the licence key, the database (installed, running, reachable, administrator login accepted, allowed to create a database and user), free disk space, and that it can write to the server folder (and the folders it made, when resuming). All problems are listed at once, each with the one thing to do (the exact command where there is one). Kora still never starts or installs a database for you except with `--db install`, and never changes ownership outside its own folders: it shows the `sudo chown` instead.
+- **Force update checks your kept-aside changes.** After `kora update --force` puts your changes aside, Kora looks (without touching any file, `git merge-tree`, git 2.38 or newer) whether they fit on the new version. If they do it says so and gives the `git stash pop` command; if they would clash it names the files and keeps the stash; with an older git it keeps the stash and says how to look at it. Nothing is ever popped for you. Bringing a stash back from the branches page now refuses a clashing stash before any file is changed.
+
+### Changed
+- **`kora install` needs your Cfx.re account**, like the panel: `--cfx-user <name>` or `--cfx-identifier fivem:<id>`. It becomes the txAdmin administrator.
+- **Cloning waits when GitHub says slow down.** A throttled clone (HTTP 429, or 403 with rate-limit wording) waits 60 s, doubling each time up to 15 min (git does not tell us GitHub's `Retry-After`), and tries again, up to 5 times, saying "waiting N s" in the progress. A plain 403 (possibly a private repository) is retried once. Up to 4 resources are cloned at a time. Forks and fork syncs use the same schedule.
+- Resource groups are now `framework, gameplay, standalone, maps, peds, compat, bridges, tools, creators`. The recipe uses the standalone shim repositories (not the archived `compat` repository) and `main` instead of `dev`.
+
+### Removed
+- Settings that nobody changed in `ForkConfig` (retry count, back-off times, polling time, batch size in API calls): they are constants now.
+
+## [0.8.6] - 2026-11-29
+
+The install wizard asks for your Cfx.re account up front, and servers installed from the panel on Linux no longer fail at "Register the background service".
+### Changed
+- **The install wizard needs your Cfx.re account.** The "Get set up" checklist has a third item, **Cfx.re account** (the account that signs in to txAdmin): type your forum.cfx.re username and press "Check and save", right on the checklist. The wizard's Cfx.re step is now required. "Skip: use a generated local admin" is gone, so a server installed from the panel always has your Cfx.re account as its txAdmin admin. `kora install` on the command line is unchanged.
+
+### Fixed
+- **Linux, installing from Kora Panel with the administrator service:** "Register the background service" failed with "cannot write install state: Permission denied" after handing the server folder to a new `kora-<name>` account. The service now runs as you, the person who owns the server folder, and the folder is left as yours (the install records this, so hand-over, backups and delete leave its ownership alone).
+- Settings, "Remembered answers": the list was not valid HTML (each name and value sat one level too deep), which screen readers could read wrongly. Found by the accessibility checks once the list had something in it.
+
+## [0.8.5] - 2026-11-29
+
+Sign-in links that work when another account on the computer also runs Kora, links that last 30 minutes and survive a restart, and Tailscale that says what is wrong.
+
+### Added
+- **`kora panel status`.** Checks your panel and Tailscale and prints the one command that fixes each problem it finds: the panel is not running or not answering, another account's Kora Panel holds its port, Tailscale is not installed, not connected or in userspace mode, the panel does not listen on Tailscale, Tailscale sign-in is off, nobody (or no admin) may sign in with Tailscale, nothing answers on the Tailscale address.
+- **Force update.** `kora update <server> --all --force` (or `--resource <id> --force`) no longer skips a resource only because it has uncommitted changes of your own: when it has something new to pull, those changes (untracked files too) are put aside with `git stash` and the resource is updated. Nothing is thrown away. The report says where each stash is, and `git stash pop` in that folder brings the changes back. A resource with commits of its own (diverged), one with nothing to pull, or one waiting for a quiet server is still left exactly as it is. The update API takes `force: true` as well.
+
+### Changed
+- **Sign-in links last 30 minutes (was 10) and survive a panel restart.** The one-time code is now signed with the panel's token (HMAC-SHA256), so `kora` makes it itself instead of asking the panel, and a restart no longer throws away links that were just printed. Each code still works once; used codes are remembered in `panel-link-codes-used` in the Kora folder so they stay used after a restart. `kora panel --new-token` still ends every link. Older `kora` commands that ask the panel for a code keep working, and a panel still running the previous version (right after `kora self-update`) is asked for its own kind of code, as before.
+
+### Fixed
+- **Sign-in links failed when another account on the same computer also ran a Kora Panel.** Both panels wanted port 47120; one won, the other restarted for ever, and `kora panel`, `--print-link` and `--setup` took the winner for your own panel and printed links it refused. Kora now checks that the panel on the port is yours (the panel sends a hash of its token to callers on the same computer; for older panels Kora asks whether they take your token). When it is someone else's, your background panel moves to the next free port and Kora names the account holding it; `--print-link` says so instead of printing a link that cannot work. The panel's own "cannot listen" error names the account too (Linux).
+- **Tailscale sign-in said nothing when it failed.** Opening the panel from another device with Tailscale sign-in on, when your Tailscale account was not allowed (or Tailscale could not say who you are), showed a bare sign-in form. The page now shows why, for example "The Tailscale account sam@example.com is not allowed on this panel". When Tailscale sign-in is off it is no longer tried at all.
+- Opening a sign-in link a second time (the browser opened it and you also clicked it in the terminal) in a browser that is already signed in no longer shows "expired or already used": it carries on. A real link that only expired, or was already used, no longer counts towards the "too many failed attempts" lock.
+- `kora panel --tailscale`, `--setup`, `--install-service` and `kora panel restart` wait for your own panel, not any Kora Panel on the port.
+
 ## [0.8.4] - 2026-11-20
 
 The install wizard now makes sure a Cfx.re licence key and a GitHub sign-in are set up first.

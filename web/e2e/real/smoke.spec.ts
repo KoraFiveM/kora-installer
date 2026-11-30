@@ -117,12 +117,13 @@ test.describe('the real checks', () => {
     }
   })
 
-  test('the install wizard waits for a licence key and a GitHub sign-in, and says what to do about each', async ({ signedIn: page }) => {
+  test('the install wizard waits for a licence key, a Cfx.re account and a GitHub sign-in, and says what to do about each', async ({ signedIn: page }) => {
     // Needs the real GitHub sign-in, which this layer does not have: the checklist is what a new install shows, and no other page is held back.
     await page.getByRole('link', { name: 'Install new server', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Get set up', level: 1 })).toBeVisible()
-    await expect(page.getByText('Still to do')).toHaveCount(2)
+    await expect(page.getByText('Still to do')).toHaveCount(3)
     await expect(page.getByRole('button', { name: 'Save key' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Check and save' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
   })
 })

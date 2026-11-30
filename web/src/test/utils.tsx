@@ -43,3 +43,12 @@ export class FakeEventSource {
     this.onerror?.(new Event('error'))
   }
 }
+
+/** The Cfx.re account the setup checklist makes sure of before the install wizard opens (the mock's known account). */
+export const CFX_ACCOUNT = { cfx_username: 'JSixty', cfx_identifier: 'fivem:4465268' } as const
+
+/** With the built-in mock backend installed: remember the Cfx.re account, as finishing the setup checklist does. */
+export async function rememberCfxAccount() {
+  const { api } = await import('@/api/client')
+  await api.profile.set({ ...CFX_ACCOUNT })
+}

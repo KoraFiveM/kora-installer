@@ -6,6 +6,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+use crate::recipe::{Recipe, RecipeKind, RECIPE_URL};
+
 pub mod pick;
 pub use pick::{PickError, Picker, Section};
 
@@ -32,19 +34,36 @@ pub enum CatalogError {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum Group {
-    Pre,
-    Kora,
+    Framework,
+    Gameplay,
     Standalone,
-    CfxDefault,
-    DefaultMaps,
+    Maps,
     Compat,
-    Props,
     Bridges,
+    Peds,
+    Tools,
     Creators,
-    /// Also the home of any group name this installer does not know yet, so a new catalog group
+    /// Also the home of any group name this installer does not know yet, so a new recipe group
     /// can never make the whole catalog unreadable (groups only affect display order, not installs).
     #[serde(other)]
     Other,
+}
+
+impl Group {
+    /// The recipe's `@kora group` spelling; anything unknown is [`Group::Other`].
+    pub fn from_recipe(name: &str) -> Group {
+        match name {
+            "framework" => Group::Framework,
+            "gameplay" => Group::Gameplay,
+            "standalone" => Group::Standalone,
+            "maps" => Group::Maps,
+            "compat" => Group::Compat,
+            "bridges" => Group::Bridges,
+            "peds" => Group::Peds,
+            "tools" => Group::Tools,
+            _ => Group::Other,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -125,6 +144,10 @@ pub struct Resource {
     /// always includes them (transitively). `-` and `_` are interchangeable, like everywhere else.
     #[serde(default, rename = "dependsOn", skip_serializing_if = "Vec::is_empty")]
     pub depends_on: Vec<String>,
+    /// Ids of resources that must not be installed together with this one (from the recipe's
+    /// `conflictsWith`). Picking one of a conflicting pair is refused with a message naming the other.
+    #[serde(default, rename = "conflictsWith", skip_serializing_if = "Vec::is_empty")]
+    pub conflicts_with: Vec<String>,
     /// Schema v3: `compat` | `bridge` | `creator`; absent = default.
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub res_type: Option<ResType>,
@@ -145,6 +168,10 @@ pub struct Resource {
     /// Servers that already have it keep it (updates list it as no longer in the catalog).
     #[serde(default, skip_serializing_if = "is_false")]
     pub retired: bool,
+    /// Only meaningful for `kind: optional`: the resource is installed by default (included in
+    /// "everything", pre-ticked in the picker) but the user may opt out. Absent = false.
+    #[serde(default, rename = "defaultOn", skip_serializing_if = "is_false")]
+    pub default_on: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -159,6 +186,10 @@ pub struct Catalog {
     /// Schema v3; empty for v2 catalogs.
     #[serde(default)]
     pub creators: Vec<Creator>,
+    /// Membership came from the recipe ([`Catalog::with_recipe`]). A resource without a pinned
+    /// release is then installed from its branch head (`main`), like a txAdmin recipe install.
+    #[serde(skip)]
+    pub from_recipe: bool,
 }
 
 /// Prod pins releases; dev tracks the branch head.
@@ -223,6 +254,13 @@ impl Resource {
             (Mode::Prod, Some(r)) => ResolvedVersion::Pinned { version: r.version.clone(), tag: r.tag.clone(), commit: r.commit.clone() },
             _ => ResolvedVersion::BranchHead { branch: self.branch.clone() },
         }
+    }
+
+    /// Part of the default ("everything") install: Kora and dependency resources, plus optional
+    /// ones flagged `defaultOn` (the recipe's compat shims, for example). Other compat, bridge,
+    /// creator and development-only resources are never installed by default.
+    pub fn installs_by_default(&self) -> bool {
+        !self.dev_only && ((self.res_type.is_none() && matches!(self.kind, Kind::Kora | Kind::Dependency)) || (self.kind == Kind::Optional && self.default_on))
     }
 
     pub fn is_internal(&self) -> bool {
@@ -308,6 +346,60 @@ impl Catalog {
         Self::parse_validated(EMBEDDED_SNAPSHOT)
     }
 
+    /// What the recipe lists, with release pins, titles and docs data taken from `self` (the catalog
+    /// file) by id. The recipe decides which resources exist, their kind, group, folder, branch,
+    /// dependencies and conflicts. A pin is only carried over when the recipe installs from the same
+    /// repository the pin was made for. Creator resources are not Kora's own, so they stay as the
+    /// catalog lists them. Resources only the catalog knows are dropped.
+    pub fn with_recipe(self, recipe: &Recipe) -> Catalog {
+        let old = self;
+        let mut resources = Vec::new();
+        for (i, b) in recipe.resources.iter().filter(|b| !b.is_private()).enumerate() {
+            let repository = format!("https://github.com/{}.git", b.repo);
+            let pin = old.find_normalized(&b.id).filter(|o| o.repository.eq_ignore_ascii_case(&repository));
+            let group = Group::from_recipe(&b.group);
+            let res_type = match group {
+                Group::Compat => Some(ResType::Compat),
+                Group::Bridges => Some(ResType::Bridge),
+                _ => None,
+            };
+            // Typed resources (compat shims, bridges) are never part of the plain Kora/dependency kinds, so
+            // one the recipe installs by default is an optional one that is on by default.
+            let (kind, default_on, dev_only) = match (b.kind, res_type) {
+                (RecipeKind::Core, None) => (Kind::Dependency, false, false),
+                (RecipeKind::Default, None) => (Kind::Kora, false, false),
+                (RecipeKind::Core | RecipeKind::Default, Some(_)) => (Kind::Optional, true, false),
+                (RecipeKind::Optional, _) => (Kind::Optional, false, false),
+                (RecipeKind::Dev, _) => (Kind::Optional, false, true),
+            };
+            resources.push(Resource {
+                id: b.id.clone(),
+                title: pin.and_then(|o| o.title.clone()),
+                description: Some(b.description.clone()),
+                repository,
+                path: b.path().to_string(),
+                group,
+                kind,
+                branch: b.git_ref.clone(),
+                order: Some(i as u32 + 1),
+                latest: pin.and_then(|o| o.latest.clone()),
+                versions: pin.map(|o| o.versions.clone()).unwrap_or_default(),
+                depends_on: b.depends_on.clone(),
+                conflicts_with: b.conflicts_with.clone(),
+                res_type,
+                creator: None,
+                subpath: b.subpath.clone(),
+                dev_only,
+                retired: false,
+                default_on,
+            });
+        }
+        let base = resources.len() as u32;
+        let creators: Vec<Resource> = old.resources.iter().filter(|r| r.res_type == Some(ResType::Creator)).cloned().collect();
+        resources.extend(creators.into_iter().enumerate().map(|(i, r)| Resource { order: Some(base + i as u32 + 1), ..r }));
+        Catalog { schema_version: old.schema_version, resources, creators: old.creators, from_recipe: true }
+    }
+
     /// Collect every problem rather than stopping at the first.
     pub fn validate(&self) -> Result<(), CatalogError> {
         let mut errs = Vec::new();
@@ -337,7 +429,7 @@ impl Catalog {
                     errs.push(format!("{}: unsafe subpath {sp}", r.id));
                 }
             }
-            if r.is_pinned_copy() && r.versions.is_empty() {
+            if !self.from_recipe && r.is_pinned_copy() && r.versions.is_empty() {
                 errs.push(format!("{}: a bridge, creator or subpath resource needs a release to pin", r.id));
             }
             if !ids.insert(r.id.as_str()) {
@@ -371,7 +463,7 @@ impl Catalog {
                 }
             }
             // Development-only resources track their branch head, so they need no release.
-            if matches!(r.kind, Kind::Kora | Kind::Optional) && r.versions.is_empty() && !r.dev_only {
+            if !self.from_recipe && matches!(r.kind, Kind::Kora | Kind::Optional) && r.versions.is_empty() && !r.dev_only {
                 errs.push(format!("{}: kora/optional resource needs a release", r.id));
             }
             for d in &r.depends_on {
@@ -416,6 +508,21 @@ impl Catalog {
         out
     }
 
+    /// Pairs `(a, b)` from `ids` (normalised) where `a` lists `b` in `conflictsWith`, or the other way round.
+    /// Each pair once, in catalog order.
+    pub fn conflicts_among(&self, ids: &HashSet<String>) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for r in self.resources.iter().filter(|r| ids.contains(&normalize_id(&r.id))) {
+            for c in &r.conflicts_with {
+                let Some(other) = self.find_normalized(c).filter(|o| ids.contains(&normalize_id(&o.id))) else { continue };
+                if !out.iter().any(|(a, b)| (a == &other.id && b == &r.id) || (a == &r.id && b == &other.id)) {
+                    out.push((r.id.clone(), other.id.clone()));
+                }
+            }
+        }
+        out
+    }
+
     pub fn by_kind(&self, kind: Kind) -> Vec<&Resource> {
         self.resources.iter().filter(|r| r.kind == kind).collect()
     }
@@ -454,23 +561,44 @@ pub enum CatalogOrigin {
     Embedded(String),
 }
 
-/// Load from `url`; on any fetch/parse/validation failure use the embedded snapshot.
+/// Load the catalog from `url` and the recipe from [`RECIPE_URL`], and join them (membership from
+/// the recipe, pins from the catalog). Each falls back to its embedded snapshot on any fetch, parse
+/// or validation failure; the origin says so, so the person can be told.
 pub fn load(source: &dyn CatalogSource, url: &str) -> Result<(Catalog, CatalogOrigin), CatalogError> {
     let remote = source.fetch(url).map_err(CatalogError::Fetch).and_then(|t| Catalog::parse_validated(&t));
-    match remote {
-        Ok(c) => Ok((c, CatalogOrigin::Remote)),
-        Err(e) => Ok((Catalog::embedded()?, CatalogOrigin::Embedded(e.to_string()))),
-    }
+    let (pins, mut why) = match remote {
+        Ok(c) => (c, None),
+        Err(e) => (Catalog::embedded()?, Some(e.to_string())),
+    };
+    let recipe =
+        source.fetch(RECIPE_URL).and_then(|t| Recipe::parse(&t).map_err(|e| e.to_string())).and_then(|r| if r.resources.is_empty() { Err("it lists no resources".to_string()) } else { Ok(r) });
+    let recipe = recipe.unwrap_or_else(|e| {
+        why.get_or_insert(format!("recipe: {e}"));
+        Recipe::embedded()
+    });
+    let merged = pins.with_recipe(&recipe);
+    merged.validate()?;
+    Ok((merged, why.map_or(CatalogOrigin::Remote, CatalogOrigin::Embedded)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    struct Fake(Result<String, String>);
+    /// The catalog answer, and the recipe answer (the embedded snapshot unless a test says otherwise).
+    struct Fake(Result<String, String>, Result<String, String>);
+    impl Fake {
+        fn catalog(c: Result<String, String>) -> Fake {
+            Fake(c, Ok(crate::recipe::EMBEDDED_SNAPSHOT.into()))
+        }
+    }
     impl CatalogSource for Fake {
-        fn fetch(&self, _: &str) -> Result<String, String> {
-            self.0.clone()
+        fn fetch(&self, url: &str) -> Result<String, String> {
+            if url == RECIPE_URL {
+                self.1.clone()
+            } else {
+                self.0.clone()
+            }
         }
     }
 
@@ -513,12 +641,18 @@ mod tests {
         let base = |g: &str, k: &str, t: &str| {
             format!(r#"{{"schemaVersion":3,"resources":[{{"id":"x","repository":"https://github.com/o/x.git","path":"x","group":"{g}","kind":"{k}","branch":"main"{t}}}]}}"#)
         };
-        for (g, want) in
-            [("other", Group::Other), ("brand-new-group", Group::Other), ("bridges", Group::Bridges), ("creators", Group::Creators), ("kora", Group::Kora), ("cfx-default", Group::CfxDefault)]
-        {
+        for (g, want) in [
+            ("other", Group::Other),
+            ("brand-new-group", Group::Other),
+            ("bridges", Group::Bridges),
+            ("creators", Group::Creators),
+            ("framework", Group::Framework),
+            ("maps", Group::Maps),
+            ("pre", Group::Other),
+        ] {
             assert_eq!(Catalog::parse(&base(g, "kora", "")).unwrap().resources[0].group, want, "{g}");
         }
-        for (g, s) in [(Group::Bridges, "\"bridges\""), (Group::CfxDefault, "\"cfx-default\""), (Group::Other, "\"other\"")] {
+        for (g, s) in [(Group::Bridges, "\"bridges\""), (Group::Gameplay, "\"gameplay\""), (Group::Other, "\"other\"")] {
             assert_eq!(serde_json::to_string(&g).unwrap(), s);
         }
         let e = Catalog::parse(&base("kora", "weird", "")).unwrap_err().to_string();
@@ -529,13 +663,44 @@ mod tests {
 
     #[test]
     fn remote_then_fallback() {
-        let (c, o) = load(&Fake(Ok(EMBEDDED_SNAPSHOT.into())), CATALOG_URL).unwrap();
+        let (c, o) = load(&Fake::catalog(Ok(EMBEDDED_SNAPSHOT.into())), CATALOG_URL).unwrap();
         assert_eq!(o, CatalogOrigin::Remote);
-        assert!(!c.resources.is_empty());
+        assert!(!c.resources.is_empty() && c.from_recipe);
         for bad in [Err("offline".to_string()), Ok("{nope".to_string())] {
-            let (_, o) = load(&Fake(bad), CATALOG_URL).unwrap();
+            let (c, o) = load(&Fake::catalog(bad), CATALOG_URL).unwrap();
             assert!(matches!(o, CatalogOrigin::Embedded(_)));
+            assert!(c.find("kora-lib").is_some(), "the embedded recipe still lists everything");
         }
+        // The recipe is what decides membership; when it cannot be read the embedded one is used and the person is told.
+        for bad in [Err("offline".to_string()), Ok("not a recipe".to_string()), Ok("# @kora id: x\n".to_string())] {
+            let (c, o) = load(&Fake(Ok(EMBEDDED_SNAPSHOT.into()), bad), CATALOG_URL).unwrap();
+            assert!(matches!(&o, CatalogOrigin::Embedded(why) if why.contains("recipe")), "{o:?}");
+            assert!(c.find("kora-lib").is_some());
+        }
+    }
+
+    #[test]
+    fn the_recipe_decides_membership_and_the_catalog_only_adds_pins() {
+        let recipe = crate::recipe::Recipe::parse(include_str!("../../tests/fixtures/recipe.yaml")).unwrap();
+        let mut pins = Catalog::embedded().unwrap();
+        // A pin made for the old shared repository must not follow the resource to its own repository.
+        let ox = pins.resources.iter_mut().find(|r| r.id == "ox-lib").unwrap();
+        ox.repository = "https://github.com/KoraFiveM/compat.git".into();
+        let c = pins.with_recipe(&recipe);
+        c.validate().unwrap();
+        let ids: Vec<_> = c.resources.iter().map(|r| r.id.as_str()).collect();
+        assert!(ids.contains(&"kora-lib") && ids.contains(&"ox-lib") && !ids.contains(&"kora-bridge"), "private blocks are not offered: {ids:?}");
+        assert!(!ids.contains(&"kora-chat"), "what the recipe does not list is not offered");
+        let lib = c.find("kora-lib").unwrap();
+        assert_eq!((lib.kind, lib.group, lib.path.as_str(), lib.branch.as_str()), (Kind::Dependency, Group::Framework, "[kora]/kora_lib", "main"));
+        assert!(lib.latest_release().is_some(), "the pin comes from the catalog");
+        let ox = c.find("ox-lib").unwrap();
+        assert_eq!((ox.kind, ox.res_type, ox.install_rel().as_str()), (Kind::Optional, Some(ResType::Compat), "[compat]/ox_lib"));
+        assert_eq!(ox.conflicts_with, ["kora-lib"]);
+        assert!(ox.versions.is_empty(), "the pin was made for another repository, so it is not carried over");
+        assert!(c.find("kora-qa").unwrap().dev_only);
+        // Install order is the recipe's order.
+        assert!(c.install_order().windows(2).all(|w| w[0].order < w[1].order));
     }
 
     #[test]
@@ -577,7 +742,7 @@ mod tests {
         assert!(c.validate().is_ok());
         assert_eq!(c.install_order()[0].id, c.resources[0].id);
         assert!(c.offered(false).iter().all(|r| r.kind != Kind::Internal));
-        assert!(!c.by_group(Group::Kora).is_empty());
+        assert!(!c.by_group(Group::Other).is_empty());
     }
 
     #[test]

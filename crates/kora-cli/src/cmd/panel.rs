@@ -81,6 +81,8 @@ pub(crate) enum PanelCmd {
         #[command(subcommand)]
         cmd: crate::cmd::panel_tls::ProxyCmd,
     },
+    /// Is your panel running, can you sign in, and does Tailscale reach it? Says what to run for each problem.
+    Status,
     /// Restart the background panel (the one that keeps running after you close the window). The sign-in link stays the same; open pages sign in again.
     Restart,
     /// Let people who sign in from another computer with a token do the risky things too: delete and unregister servers, uninstall Kora, send console commands, change schedules and update Kora. Off by default. (Token administrators can already install servers; Tailscale administrators can do all of this without the switch.)
@@ -253,6 +255,7 @@ pub(crate) fn panel_with(a: &PanelArgs, landing: Option<&str>) -> i32 {
         Some(PanelCmd::Tls { cmd }) => return crate::cmd::panel_tls::tls(cmd),
         Some(PanelCmd::Proxy { cmd }) => return crate::cmd::panel_tls::proxy(cmd),
         Some(PanelCmd::Restart) => return panel_restart(&home),
+        Some(PanelCmd::Status) => return crate::cmd::panel_status::status(&home),
         Some(PanelCmd::RemoteActions { cmd }) => return panel_remote_actions(*cmd, &kora_web::remote::config::default_path()),
         Some(PanelCmd::Remote { cmd }) => return crate::cmd::panel_remote::panel_remote(cmd, &kora_web::remote::config::default_path()),
         None => {}
@@ -274,24 +277,7 @@ pub(crate) fn panel_with(a: &PanelArgs, landing: Option<&str>) -> i32 {
         }
     }
     if a.print_link {
-        return match svc::link(&home) {
-            Ok(link) => {
-                let port = svc::saved_port(&home).unwrap_or(kora_web::DEFAULT_PORT);
-                // A panel that is still starting gets a moment, so the link can carry a one-time code.
-                let up = kora_web::launch::wait_for_panel(port, std::time::Duration::from_secs(5), std::time::Duration::from_millis(250), &kora_web::launch::SystemPorts);
-                println!("{}", one_time_link(&link, port));
-                if !up {
-                    eprintln!("Note: nothing is answering on port {port} right now. The background panel may still be starting; check it with `systemctl --user status kora-panel` (Linux).");
-                } else {
-                    eprintln!("The link works once, within 10 minutes. Run this again for a new one.");
-                }
-                0
-            }
-            Err(e) => {
-                eprintln!("error: {e}");
-                1
-            }
-        };
+        return print_link(&home);
     }
     if a.setup {
         return panel_setup(a, &home);
@@ -384,6 +370,53 @@ pub(crate) fn panel_with(a: &PanelArgs, landing: Option<&str>) -> i32 {
         Err(e) => {
             eprintln!("error: {e}");
             1
+        }
+    }
+}
+
+/// `kora panel --print-link`: a fresh one-time link for this account's panel, or what is in the way.
+fn print_link(home: &std::path::Path) -> i32 {
+    use kora_core::monitor::panel_service as svc;
+    use kora_web::launch::{panel_at, PanelAt, SystemPorts};
+    let ports = SystemPorts;
+    // The background panel, else a `kora panel` running in a window.
+    let (port, link) = match (svc::link(home), svc::saved_port(home)) {
+        (Ok(link), Some(port)) => (port, link),
+        _ => match svc::load_running(home) {
+            Some(w) => (w.port, w.link()),
+            None => {
+                eprintln!("error: Kora Panel is not set up for this account ({}). Start it with `kora panel --setup`.", std::env::var("USER").unwrap_or_else(|_| "this user".into()));
+                return 1;
+            }
+        },
+    };
+    let token = crate::cmd::panel_running::link_token(&link).to_string();
+    // A panel that is still starting gets a moment.
+    let mut at = panel_at(&ports, port, &token);
+    if at == PanelAt::Nothing {
+        crate::cmd::panel_running::wait_for_ours(port, &link, std::time::Duration::from_secs(10), &ports);
+        at = panel_at(&ports, port, &token);
+    }
+    match at {
+        PanelAt::Other => {
+            eprintln!("error: {}", crate::cmd::panel_running::other_panel_on(port, &token, &ports).unwrap_or_default());
+            eprintln!("A link for your panel would not work there, so none is printed. Your background panel cannot start on that port.");
+            eprintln!("Move it to a free port with:  kora panel --setup");
+            eprintln!("(Or sign in as the account that runs the other panel and run `kora panel --print-link` there.)");
+            1
+        }
+        PanelAt::Nothing => {
+            println!("{}", one_time_link(&link, port));
+            eprintln!("Note: your Kora Panel is not answering on port {port} yet; the link works once it does (within 30 minutes).");
+            if cfg!(target_os = "linux") {
+                eprintln!("Check it with `kora panel status` or `systemctl --user status kora-panel`.");
+            }
+            0
+        }
+        PanelAt::Ours | PanelAt::Older => {
+            println!("{}", one_time_link(&link, port));
+            eprintln!("The link works once, within 30 minutes. Run this again for a new one.");
+            0
         }
     }
 }

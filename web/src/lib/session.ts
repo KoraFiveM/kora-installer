@@ -47,12 +47,28 @@ export async function bootstrapSession(): Promise<BootResult> {
   const token = code ? null : tokenFromHash(window.location.hash)
   if (code || token) {
     clearHash()
-    return code ? attempt(() => api.session.createByCode(code)) : signIn(token!)
+    const r = code ? await attempt(() => api.session.createByCode(code)) : await signIn(token!)
+    // A link opened a second time (the browser opened it, then it was clicked in the terminal too) in a
+    // browser that is already signed in: nothing is wrong, carry on.
+    if (r.status === 'failed' && (await alreadySignedIn())) return { status: 'signed_in' }
+    return r
   }
   return autoSignIn()
 }
 
-/** On a remote address with no session: one quiet try with the Tailscale identity. */
+async function alreadySignedIn(): Promise<boolean> {
+  try {
+    return !!(await api.meta()).identity
+  } catch {
+    return false
+  }
+}
+
+/**
+ * On a remote address with no session: one try with the Tailscale identity. When the panel has
+ * Tailscale sign-in on and it does not let this device in, say why (for example which Tailscale
+ * account it saw), instead of a bare sign-in form.
+ */
 async function autoSignIn(): Promise<BootResult> {
   let meta
   try {
@@ -61,8 +77,16 @@ async function autoSignIn(): Promise<BootResult> {
     return { status: 'none' }
   }
   if (!meta.remote || meta.identity) return { status: 'none' }
+  let tailscale: boolean | null = null
+  try {
+    tailscale = (await api.auth.options()).tailscale
+  } catch {
+    // An older panel, or the answer did not come: try anyway, quietly.
+  }
+  if (tailscale === false) return { status: 'signed_out' }
   const r = await signInByIdentity()
-  return r.status === 'signed_in' ? r : { status: 'signed_out' }
+  if (r.status === 'signed_in') return r
+  return tailscale && r.status === 'failed' ? r : { status: 'signed_out' }
 }
 
 async function attempt(fn: () => Promise<void>): Promise<BootResult> {

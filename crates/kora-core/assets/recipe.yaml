@@ -1,0 +1,786 @@
+# =============================================================================
+# Kora Framework | txAdmin recipe (hand-authored; this file is the source of truth
+# for which resources make up a Kora server)
+#
+# Resource blocks carry `# @kora` metadata. The installer, the dev stack and the
+# validator (scripts/validate_recipe.py) all read it. Format: see README.md.
+#
+# To enable an optional/dev resource in txAdmin: remove the leading "# " from
+# every line of its block (the `# @kora` lines stay comments), keep the order.
+# =============================================================================
+$engine: 3
+$onesync: 'on'
+name: Kora Framework
+version: 1.0.0
+author: KoraFiveM
+description: Official txAdmin recipe for Kora Framework.
+tasks:
+# ---- bootstrap: server.cfg, permissions.cfg and the database -----------------
+- action: download_github
+  src: https://github.com/KoraFiveM/txAdminRecipe
+  ref: main
+  dest: ./tmp/kora-recipe
+- action: move_path
+  src: ./tmp/kora-recipe/server.cfg
+  dest: ./server.cfg
+- action: move_path
+  src: ./tmp/kora-recipe/permissions.cfg
+  dest: ./permissions.cfg
+- action: connect_database
+- action: move_path
+  src: ./tmp/kora-recipe/kora.sql
+  dest: ./kora.sql
+- action: replace_string
+  file: ./kora.sql
+  search: KORA_DATABASE_NAME
+  replace: '{{dbName}}'
+- action: query_database
+  file: ./kora.sql
+
+# ---- resources: download order = dependency order ----------------------------
+# @kora section: Framework
+# @kora id: cfx-default
+# @kora kind: core
+# @kora group: framework
+# @kora description: Default Cfx.re resources (chat, mapmanager and friends).
+- action: download_github
+  src: https://github.com/KoraFiveM/-cfx-default-
+  ref: main
+  dest: ./resources/[cfx-default]
+
+# @kora id: default-maps
+# @kora kind: default
+# @kora group: maps
+# @kora description: Default map resources.
+- action: download_github
+  src: https://github.com/KoraFiveM/-default-maps-
+  ref: main
+  dest: ./resources/[default-maps]
+
+# @kora id: kora-theme
+# @kora kind: core
+# @kora group: standalone
+# @kora description: Shared design system for browser interfaces.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_theme
+  ref: main
+  dest: ./resources/[kora]/kora_theme
+
+# @kora id: kora-lib
+# @kora kind: core
+# @kora group: framework
+# @kora dependsOn: [kora-theme]
+# @kora description: Shared utility library for Kora resources.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_lib
+  ref: main
+  dest: ./resources/[kora]/kora_lib
+
+# @kora id: kora-sql
+# @kora kind: core
+# @kora group: framework
+# @kora dependsOn: [kora-lib]
+# @kora description: Database access for Kora resources. Creates its tables on first start.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_sql
+  ref: main
+  dest: ./resources/[kora]/kora_sql
+
+# @kora id: kora-core
+# @kora kind: core
+# @kora group: framework
+# @kora dependsOn: [kora-lib, kora-sql]
+# @kora description: Core framework for Kora resources and player services.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_core
+  ref: main
+  dest: ./resources/[kora]/kora_core
+
+# @kora id: kora-inventory
+# @kora kind: core
+# @kora group: framework
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Player inventory, items, storage and shops.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_inventory
+  ref: main
+  dest: ./resources/[kora]/kora_inventory
+
+# @kora section: Compatibility layers
+# @kora id: oxmysql
+# @kora kind: default
+# @kora group: compat
+# @kora dependsOn: [kora-sql]
+# @kora description: oxmysql placeholder that forwards to kora_sql. Never run real oxmysql alongside it.
+- action: download_github
+  src: https://github.com/KoraFiveM/oxmysql
+  ref: main
+  dest: ./resources/[compat]/oxmysql
+
+# @kora id: mysql-async
+# @kora kind: default
+# @kora group: compat
+# @kora dependsOn: [kora-sql]
+# @kora description: mysql-async placeholder that forwards to kora_sql. Never run real mysql-async alongside it.
+- action: download_github
+  src: https://github.com/KoraFiveM/mysql-async
+  ref: main
+  dest: ./resources/[compat]/mysql-async
+
+# @kora id: qb-core
+# @kora kind: default
+# @kora group: compat
+# @kora dependsOn: [kora-core]
+# @kora description: Wrapper resolving @qb-core/... includes to Kora's QBCore compatibility layer.
+- action: download_github
+  src: https://github.com/KoraFiveM/qb-core
+  ref: main
+  dest: ./resources/[compat]/qb-core
+
+# @kora id: compat-polyzone
+# @kora kind: default
+# @kora group: compat
+# @kora description: PolyZone zone library used by legacy scripts.
+- action: download_github
+  src: https://github.com/KoraFiveM/PolyZone
+  ref: main
+  dest: ./resources/[compat]/PolyZone
+
+# @kora id: ox-lib
+# @kora kind: optional
+# @kora group: compat
+# @kora dependsOn: [kora-lib]
+# @kora description: Headless ox_lib 3.39.0 compatibility surface backed by kora_lib. Only needed by scripts that require ox_lib. Never run real ox_lib alongside it.
+# - action: download_github
+#   src: https://github.com/KoraFiveM/ox_lib
+#   ref: main
+#   dest: ./resources/[compat]/ox_lib
+
+# @kora section: Gameplay
+# @kora id: kora-drugs
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Drug-related activities and gameplay.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_drugs
+  ref: main
+  dest: ./resources/[kora]/kora_drugs
+
+# @kora id: kora-utils
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Shared Kora utilities.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_utils
+  ref: main
+  dest: ./resources/[kora]/kora_utils
+
+# @kora id: kora-doorlock
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Server-authoritative door locking.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_doorlock
+  ref: main
+  dest: ./resources/[kora]/kora_doorlock
+
+# @kora id: kora-businesses
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Database-backed modular businesses, built in-game and live on every client without a restart.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_businesses
+  ref: main
+  dest: ./resources/[kora]/kora_businesses
+
+# @kora id: kora-admin
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Administration tools for Kora servers.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_admin
+  ref: main
+  dest: ./resources/[kora]/kora_admin
+
+# @kora id: kora-multijob
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Management of players' multiple jobs.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_multijob
+  ref: main
+  dest: ./resources/[kora]/kora_multijob
+
+# @kora id: kora-bossmenu
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Management menu for job and business leaders.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_bossmenu
+  ref: main
+  dest: ./resources/[kora]/kora_bossmenu
+
+# @kora id: kora-multichar
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Character selection and management.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_multichar
+  ref: main
+  dest: ./resources/[kora]/kora_multichar
+
+# @kora id: kora-loading
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib]
+# @kora description: Server loading screen.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_loading
+  ref: main
+  dest: ./resources/[kora]/kora_loading
+
+# @kora id: kora-hud
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Heads-up display and interface settings.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_hud
+  ref: main
+  dest: ./resources/[kora]/kora_hud
+
+# @kora id: kora-clothing
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Clothing and character appearance.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_clothing
+  ref: main
+  dest: ./resources/[kora]/kora_clothing
+
+# @kora id: kora-banking
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Personal, shared, society, gang and ATM banking.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_banking
+  ref: main
+  dest: ./resources/[kora]/kora_banking
+
+# @kora id: kora-dispatch
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Job-agnostic dispatch: call lifecycle, keyboard-driven alert feed and a tablet with a rendered map.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_dispatch
+  ref: main
+  dest: ./resources/[kora]/kora_dispatch
+
+# @kora id: kora-fuel
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Vehicle fuel and EV charging.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_fuel
+  ref: main
+  dest: ./resources/[kora]/kora_fuel
+
+# @kora id: kora-target
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib]
+# @kora description: Interaction targeting for entities and locations.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_target
+  ref: main
+  dest: ./resources/[kora]/kora_target
+
+# @kora id: kora-interior
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib]
+# @kora description: Interior shells and related utilities.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_interior
+  ref: main
+  dest: ./resources/[kora]/kora_interior
+
+# @kora id: kora-weathersync
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib]
+# @kora description: Synchronised weather and time.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_weathersync
+  ref: main
+  dest: ./resources/[kora]/kora_weathersync
+
+# @kora id: kora-phone
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Server-authoritative phone.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_phone
+  ref: main
+  dest: ./resources/[kora]/kora_phone
+
+# @kora id: kora-phoneshop
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-phone]
+# @kora description: Phone shop.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_phoneshop
+  ref: main
+  dest: ./resources/[kora]/kora_phoneshop
+
+# @kora id: kora-police
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Police job and related gameplay.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_police
+  ref: main
+  dest: ./resources/[kora]/kora_police
+
+# @kora id: kora-garages
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Player-owned vehicle garages.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_garages
+  ref: main
+  dest: ./resources/[kora]/kora_garages
+
+# @kora id: kora-skills
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Config-driven XP skills.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_skills
+  ref: main
+  dest: ./resources/[kora]/kora_skills
+
+# @kora id: kora-dealership
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Server-authoritative vehicle dealership.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_dealership
+  ref: main
+  dest: ./resources/[kora]/kora_dealership
+
+# @kora id: kora-jobcreator
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: In-game job and business creator.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_jobcreator
+  ref: main
+  dest: ./resources/[kora]/kora_jobcreator
+
+# @kora id: kora-crafting
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Server-authoritative, export-driven crafting.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_crafting
+  ref: main
+  dest: ./resources/[kora]/kora_crafting
+
+# @kora id: kora-ambulance
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Ambulance and medical gameplay.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_ambulance
+  ref: main
+  dest: ./resources/[kora]/kora_ambulance
+
+# @kora id: kora-truckerjob
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Freight jobs and delivery contracts.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_truckerjob
+  ref: main
+  dest: ./resources/[kora]/kora_truckerjob
+
+# @kora id: kora-newsjob
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: News job and related activities.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_newsjob
+  ref: main
+  dest: ./resources/[kora]/kora_newsjob
+
+# @kora id: kora-cityhall
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: City services and civic interactions.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_cityhall
+  ref: main
+  dest: ./resources/[kora]/kora_cityhall
+
+# @kora id: kora-customs
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Self-service cosmetic vehicle customisation.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_customs
+  ref: main
+  dest: ./resources/[kora]/kora_customs
+
+# @kora id: kora-consumables
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Food, drinks and other usable consumables.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_consumables
+  ref: main
+  dest: ./resources/[kora]/kora_consumables
+
+# @kora id: kora-scoreboard
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Player scoreboard.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_scoreboard
+  ref: main
+  dest: ./resources/[kora]/kora_scoreboard
+
+# @kora id: kora-pawnshop
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Pawn shop transactions and gameplay.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_pawnshop
+  ref: main
+  dest: ./resources/[kora]/kora_pawnshop
+
+# @kora id: kora-fishing
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Fishing activities and related items.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_fishing
+  ref: main
+  dest: ./resources/[kora]/kora_fishing
+
+# @kora id: kora-vehiclekeys
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Server-authoritative vehicle keys, locks, ignition and hotwiring.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_vehiclekeys
+  ref: main
+  dest: ./resources/[kora]/kora_vehiclekeys
+
+# @kora id: kora-metaldetecting
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Metal detecting.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_metaldetecting
+  ref: main
+  dest: ./resources/[kora]/kora_metaldetecting
+
+# @kora id: kora-mdt
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Records and operations terminal for jobs.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_mdt
+  ref: main
+  dest: ./resources/[kora]/kora_mdt
+
+# @kora id: kora-mining
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: Mining activities, tools and items.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_mining
+  ref: main
+  dest: ./resources/[kora]/kora_mining
+
+# @kora id: kora-robberies
+# @kora kind: default
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora description: In-game robbery creator.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_robberies
+  ref: main
+  dest: ./resources/[kora]/kora_robberies
+
+# @kora section: Standalone resources
+# @kora id: kora-queue
+# @kora kind: default
+# @kora group: standalone
+# @kora dependsOn: [kora-lib]
+# @kora description: Player connection queue.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_queue
+  ref: main
+  dest: ./resources/[kora]/kora_queue
+
+# @kora id: kora-chat
+# @kora kind: default
+# @kora group: standalone
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Event-driven chat replacement providing the legacy chat identity.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_chat
+  ref: main
+  dest: ./resources/[kora]/kora_chat
+
+# @kora id: kora-voice
+# @kora kind: default
+# @kora group: standalone
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: First-party voice resource (pma-voice parity).
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_voice
+  ref: main
+  dest: ./resources/[kora]/kora_voice
+
+# @kora id: kora-emotemenu
+# @kora kind: default
+# @kora group: standalone
+# @kora dependsOn: [kora-lib]
+# @kora description: In-game emote selection and playback.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_emotemenu
+  ref: main
+  dest: ./resources/[kora]/kora_emotemenu
+
+# @kora id: kora-sound
+# @kora kind: default
+# @kora group: standalone
+# @kora dependsOn: [kora-lib]
+# @kora description: Sound playback and synchronisation.
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_sound
+  ref: main
+  dest: ./resources/[kora]/kora_sound
+
+# @kora id: props
+# @kora kind: default
+# @kora group: standalone
+# @kora description: Prop pack.
+- action: download_github
+  src: https://github.com/KoraFiveM/props
+  ref: main
+  dest: ./resources/[kora]/props
+
+# @kora id: bob74-ipl
+# @kora kind: default
+# @kora group: maps
+# @kora description: Third-party IPL loader (Bob74) for map interiors.
+- action: download_github
+  src: https://github.com/Bob74/bob74_ipl
+  ref: master
+  dest: ./resources/[kora]/bob74_ipl
+
+# @kora section: Optional resources (off by default, uncomment to enable)
+# @kora id: kora-peds
+# @kora kind: optional
+# @kora group: peds
+# @kora description: Kora android fox add-on peds (female and male) with animated tails. Custom licence: check the licence in the kora_peds repository before enabling.
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_peds
+#   ref: main
+#   dest: ./resources/[kora]/kora_peds
+
+# @kora id: kora-bridge
+# @kora kind: optional
+# @kora group: bridges
+# @kora dependsOn: [kora-lib, kora-sql, kora-core, kora-inventory, ox-lib]
+# @kora requires: private
+# @kora description: EXPERIMENTAL ESX Legacy / Qbox compatibility layers (es_extended, qbx_core and helpers) running on Kora. Never run the real resources alongside it. Also uncomment "ensure [bridges]" in server.cfg.
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_bridge
+#   ref: main
+#   dest: ./resources/[bridges]/[kora_bridge]
+
+# @kora id: coffee-banking
+# @kora kind: optional
+# @kora group: gameplay
+# @kora dependsOn: [kora-banking]
+# @kora description: Example customisation of kora_banking.
+# - action: download_github
+#   src: https://github.com/KoraFiveM/coffee-banking
+#   ref: main
+#   dest: ./resources/[kora]/coffee-banking
+
+# @kora id: community-bridge
+# @kora kind: optional
+# @kora group: bridges
+# @kora dependsOn: [ox-lib, oxmysql]
+# @kora requires: third-party, may need its own setup
+# @kora description: Third-party universal bridge for frameworks, inventories, target and notification systems. Not supported by Kora. Also uncomment "ensure [bridges]" in server.cfg.
+# - action: download_github
+#   src: https://github.com/TheOrderFivem/community_bridge
+#   ref: main
+#   dest: ./resources/[bridges]/community_bridge
+
+# @kora id: loaf-lib
+# @kora kind: optional
+# @kora group: bridges
+# @kora requires: third-party, may need its own setup
+# @kora description: Third-party helper library used by Loaf Scripts resources. Not supported by Kora. Also uncomment "ensure [bridges]" in server.cfg.
+# - action: download_github
+#   src: https://github.com/loaf-scripts/loaf_lib
+#   ref: main
+#   dest: ./resources/[bridges]/loaf_lib
+
+# @kora id: newb-bridge
+# @kora kind: optional
+# @kora group: bridges
+# @kora dependsOn: [ox-lib, oxmysql]
+# @kora requires: third-party, may need its own setup
+# @kora description: Third-party framework-agnostic bridge. Not supported by Kora. Also uncomment "ensure [bridges]" in server.cfg.
+# - action: download_github
+#   src: https://github.com/MrNewb/Newb_Bridge
+#   ref: main
+#   dest: ./resources/[bridges]/Newb_Bridge
+
+# @kora section: Developer resources (kind dev: dev servers only, not for production)
+# @kora id: kora-cards
+# @kora kind: dev
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora requires: private
+# @kora description: Cards (unreleased).
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_cards
+#   ref: main
+#   dest: ./resources/[kora]/kora_cards
+
+# @kora id: kora-crypto
+# @kora kind: dev
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora requires: private
+# @kora description: Crypto (unreleased).
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_crypto
+#   ref: main
+#   dest: ./resources/[kora]/kora_crypto
+
+# @kora id: kora-diving
+# @kora kind: dev
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora requires: private
+# @kora description: Diving (unreleased).
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_diving
+#   ref: main
+#   dest: ./resources/[kora]/kora_diving
+
+# @kora id: kora-jewellery
+# @kora kind: dev
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora requires: private
+# @kora description: Jewellery heist (unreleased).
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_jewellery
+#   ref: main
+#   dest: ./resources/[kora]/kora_jewellery
+
+# @kora id: kora-scrapyard
+# @kora kind: dev
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib, kora-sql, kora-core]
+# @kora requires: private
+# @kora description: Scrapyard (unreleased).
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_scrapyard
+#   ref: main
+#   dest: ./resources/[kora]/kora_scrapyard
+
+# @kora id: kora-truckrobbery
+# @kora kind: dev
+# @kora group: gameplay
+# @kora dependsOn: [kora-lib]
+# @kora requires: private
+# @kora description: Truck robbery (unreleased).
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_truckrobbery
+#   ref: main
+#   dest: ./resources/[kora]/kora_truckrobbery
+
+# @kora id: fft
+# @kora kind: dev
+# @kora group: tools
+# @kora description: Functional test tool for dev servers.
+# - action: download_github
+#   src: https://github.com/KoraFiveM/fft
+#   ref: main
+#   dest: ./resources/[kora]/fft
+
+# @kora id: kora-qa
+# @kora kind: dev
+# @kora group: tools
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora description: Feature-test runner for Kora resources.
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_qa
+#   ref: main
+#   dest: ./resources/[kora]/kora_qa
+
+# @kora id: kora-lib-playground
+# @kora kind: dev
+# @kora group: tools
+# @kora dependsOn: [kora-lib, kora-core]
+# @kora requires: private
+# @kora description: Playground for trying kora_lib features.
+# - action: download_github
+#   src: https://github.com/KoraFiveM/kora_lib-playground
+#   ref: main
+#   dest: ./resources/[kora]/kora_lib-playground
+
+# ---- finalise ----------------------------------------------------------------
+- action: replace_string
+  mode: all_vars
+  file:
+  - ./server.cfg
+  - ./permissions.cfg
+- action: remove_path
+  path: ./tmp

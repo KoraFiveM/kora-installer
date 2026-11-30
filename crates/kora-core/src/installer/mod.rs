@@ -140,6 +140,8 @@ pub fn resource_name(r: &Resource) -> &str {
 
 use catalog::normalize_id as norm_id;
 
+pub mod gates;
+
 /// Resolve the user's selection against the catalog, in install order. Never returns internal ones,
 /// and never development-only ones unless `dev` (a development server). Whatever a selected resource
 /// `dependsOn` (transitively) is added automatically.
@@ -147,8 +149,8 @@ pub fn select_resources<'a>(cat: &'a Catalog, sel: &ResourceSelection, dev: bool
     let ordered = cat.install_order();
     let seeds: Vec<String> = match sel {
         // Compat / bridge / creator resources are never selected by default (only through dependencies),
-        // and development-only ones are never selected by default either.
-        ResourceSelection::All => ordered.iter().filter(|r| r.res_type.is_none() && !r.dev_only && matches!(r.kind, Kind::Kora | Kind::Dependency)).map(|r| r.id.clone()).collect(),
+        // development-only ones neither; optional ones only when the catalog flags them `defaultOn`.
+        ResourceSelection::All => ordered.iter().filter(|r| r.installs_by_default()).map(|r| r.id.clone()).collect(),
         ResourceSelection::Only(ids) => {
             for w in ids.iter().map(|i| norm_id(i)) {
                 match cat.find_normalized(&w) {
@@ -158,11 +160,8 @@ pub fn select_resources<'a>(cat: &'a Catalog, sel: &ResourceSelection, dev: bool
                     Some(_) => {}
                 }
             }
-            // Dependencies + core (pre group) are always part of a custom selection.
-            ids.iter()
-                .cloned()
-                .chain(ordered.iter().filter(|r| r.offered_to(dev) && r.res_type.is_none() && (r.kind == Kind::Dependency || r.group == catalog::Group::Pre)).map(|r| r.id.clone()))
-                .collect()
+            // Dependencies and core resources (kind `core` in the recipe) are always part of a custom selection.
+            ids.iter().cloned().chain(ordered.iter().filter(|r| r.offered_to(dev) && r.res_type.is_none() && r.kind == Kind::Dependency).map(|r| r.id.clone())).collect()
         }
     };
     let wanted = cat.with_dependencies(seeds);
@@ -173,6 +172,9 @@ pub fn select_resources<'a>(cat: &'a Catalog, sel: &ResourceSelection, dev: bool
             Some(r) if !r.offered_to(dev) => return err(format!("a selected resource needs '{w}', which is only available for development servers")),
             Some(_) => {}
         }
+    }
+    if let Some((a, b)) = cat.conflicts_among(&wanted).into_iter().next() {
+        return err(format!("'{a}' and '{b}' cannot be installed together (they replace each other). Leave one of them out."));
     }
     Ok(ordered.into_iter().filter(|r| wanted.contains(&norm_id(&r.id))).collect())
 }
@@ -318,6 +320,12 @@ pub struct Created {
     /// The root-owned copy of the kora program the service runs (shared between servers).
     #[serde(default)]
     pub binary: Option<String>,
+    /// Linux, installed through Kora Panel's administrator service: the service runs as the person who
+    /// owns the server folder (`service_account`), and the folder was never handed to another account.
+    /// Hand-over and delete leave its ownership alone. (The person can edit this file: setting it only
+    /// ever stops root from changing owners, it never makes root do anything.)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub service_runs_as_owner: bool,
 }
 
 #[derive(Default)]
@@ -503,12 +511,6 @@ pub fn run_with(req: &InstallRequest, sink: &mut dyn ProgressSink, hooks: &Hooks
     if req.dry_run {
         return dry_run(req, sink, hooks, admin);
     }
-    if req.license_key.as_deref().map(str::trim).unwrap_or("").is_empty() {
-        return Err(Problem::new(codes::INSTALL_LICENCE_MISSING, "a Cfx.re license key is required (get one at https://portal.cfx.re/servers/registration-keys)")
-            .with_message_id("errors.problems.licenceMissing", &[])
-            .with_action(Action::change_answers("licence"))
-            .with_action(Action::open_link(LICENCE_URL)));
-    }
     check_dir_links(&req.dir)?;
     preflight(req, hooks, admin)?;
     // Re-check right before starting: a port can be taken since the questions were answered.
@@ -594,31 +596,24 @@ pub(crate) fn fxserver_dir_text(dir: &Path, build: Option<u32>) -> String {
     dir.join("artifacts").join(b).display().to_string()
 }
 
-/// Everything that can be checked before anything is created: free disk space (server folder,
-/// artifact folder, the shared program copy a service needs) and whether the service account will
-/// be able to reach the server folder. Plain-language errors; nothing has been changed yet.
+/// Everything that can be checked before anything is created ([`gates`]): GitHub sign-in when forking,
+/// the Cfx.re account, the licence key, the database, free disk space, the folders, and whether the
+/// service account will be able to reach the server folder. Every problem is listed at once, each with
+/// what to do about it; nothing has been changed yet.
 pub fn preflight(req: &InstallRequest, hooks: &Hooks, admin: bool) -> Result<()> {
-    let resuming = meta_dir(&req.dir).is_dir();
-    let selected = match &req.resources {
-        ResourceSelection::All => None,
-        ResourceSelection::Only(v) => Some(v.len()),
-    };
-    let mut needs = crate::space::install_needs(&req.dir, crate::space::resource_estimate(selected), resuming);
-    if req.service && !resuming {
-        if let (Some(root), Ok(exe)) = (crate::service::binary::default_root(crate::service::Platform::current()), std::env::current_exe()) {
-            let size = std::fs::metadata(exe).map(|m| m.len()).unwrap_or(0);
-            needs.push(crate::space::Need::new("the kora program the background service runs", root, size + 64 * crate::space::MIB));
-        }
-    }
-    crate::space::check(hooks.disk(), &needs).map_err(Problem::generic)?;
+    let mut found = gates::evaluate(req, &gates::Facts::gather(req, hooks));
     if req.service && admin {
         let blocked = service_blocking_dirs(&req.dir);
         if !blocked.is_empty() && !hooks.fix_permissions {
             let why = crate::service::binary::unreachable_message(&blocked, &Path::new(crate::userhome::KORA_USER_HOME).join(slug(&req.name)));
-            return err(format!("Cannot set up the background service: {why} Nothing was changed."));
+            found.push(gates::Gate::new(
+                "folders",
+                format!("The background service cannot get into the server folder: {why}"),
+                "Nothing was changed. Make those folders passable, or run again with --fix-permissions.",
+            ));
         }
     }
-    Ok(())
+    gates::problem(&found).map_or(Ok(()), Err)
 }
 
 /// Root installs by path, so a symbolic link on the way to the server folder that another account
@@ -659,7 +654,7 @@ fn dry_run(req: &InstallRequest, sink: &mut dyn ProgressSink, hooks: &Hooks, adm
         Ok(x) => x,
         Err(e) => {
             notes.push(format!("Catalog could not be loaded ({}); resource list unavailable.", e.one_line()));
-            (Catalog { schema_version: 3, resources: vec![], creators: vec![] }, None)
+            (Catalog { schema_version: 3, resources: vec![], creators: vec![], from_recipe: false }, None)
         }
     };
     notes.extend(cnote);
@@ -906,6 +901,14 @@ mod tests {
         }
     }
 
+    /// A request the gates let through (licence key, Cfx.re account, no database to look for).
+    fn ready(mut r: InstallRequest) -> InstallRequest {
+        r.license_key = Some("cfxk_x".into());
+        r.cfx_identifier = Some("fivem:1".into());
+        r.db = DbChoice::Skip;
+        r
+    }
+
     #[test]
     fn only_optional_steps_can_be_skipped() {
         let t = tempfile::tempdir().unwrap();
@@ -1069,13 +1072,25 @@ mod tests {
         let rel = format!(r#""latest":"1.0.0","versions":[{{"version":"1.0.0","tag":"v1.0.0","commit":"{sha}"}}]"#);
         let json = format!(
             r#"{{"schemaVersion":2,"resources":[
-              {{"id":"kora-lib","repository":"https://github.com/o/lib.git","path":"[pre]/lib","group":"pre","kind":"kora","branch":"dev","order":1,{rel},"dependsOn":["kora_theme"]}},
+              {{"id":"kora-lib","repository":"https://github.com/o/lib.git","path":"[pre]/lib","group":"framework","kind":"dependency","branch":"dev","order":1,{rel},"dependsOn":["kora_theme"]}},
               {{"id":"kora-theme","repository":"https://github.com/o/theme.git","path":"[standalone]/theme","group":"standalone","kind":"optional","branch":"dev","order":2,{rel},"dependsOn":["kora-icons"]}},
               {{"id":"kora-icons","repository":"https://github.com/o/icons.git","path":"[standalone]/icons","group":"standalone","kind":"optional","branch":"dev","order":3,{rel}}},
               {{"id":"kora-chat","repository":"https://github.com/o/chat.git","path":"[kora]/chat","group":"kora","kind":"optional","branch":"dev","order":4,{rel}}}
               {extra}]}}"#
         );
         Catalog::parse_validated(&json).unwrap()
+    }
+
+    #[test]
+    fn optional_default_on_is_in_everything_but_not_in_a_custom_pick() {
+        let cat = tiny_catalog(
+            r#",{"id":"kora-peds","repository":"https://github.com/o/peds.git","path":"[peds]/peds","group":"other","kind":"optional","defaultOn":true,"branch":"main","order":5,"latest":"1.0.0","versions":[{"version":"1.0.0","tag":"v1.0.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#,
+        );
+        let ids = |sel: &ResourceSelection| select_resources(&cat, sel, false).unwrap().into_iter().map(|r| r.id.clone()).collect::<Vec<_>>();
+        assert!(ids(&ResourceSelection::All).contains(&"kora-peds".to_string()), "default-on optional is part of everything");
+        assert!(!ids(&ResourceSelection::All).contains(&"kora-chat".to_string()), "plain optional still is not");
+        assert!(!ids(&ResourceSelection::Only(vec!["kora-chat".into()])).contains(&"kora-peds".to_string()), "a custom pick can opt out");
+        assert!(ids(&ResourceSelection::Only(vec!["kora-peds".into()])).contains(&"kora-peds".to_string()));
     }
 
     #[test]
@@ -1116,7 +1131,7 @@ mod tests {
         let rel = r#""latest":"1.0.0","versions":[{"version":"1.0.0","tag":"v1.0.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]"#;
         let json = format!(
             r#"{{"schemaVersion":3,"creators":[{{"id":"acme","name":"Acme"}}],"resources":[
-            {{"id":"kora-lib","repository":"https://github.com/o/lib.git","path":"[kora]/lib","group":"pre","kind":"kora","branch":"dev","order":1,{rel},"dependsOn":["compat-a"]}},
+            {{"id":"kora-lib","repository":"https://github.com/o/lib.git","path":"[kora]/lib","group":"framework","kind":"dependency","branch":"dev","order":1,{rel},"dependsOn":["compat-a"]}},
             {{"id":"kora-x","repository":"https://github.com/o/x.git","path":"[kora]/x","group":"kora","kind":"kora","branch":"dev","order":2,{rel}}},
             {{"id":"compat-a","repository":"https://github.com/o/c.git","path":"a","group":"compat","kind":"dependency","branch":"main","order":3,"type":"compat",{rel}}},
             {{"id":"compat-b","repository":"https://github.com/o/cb.git","path":"b","group":"compat","kind":"dependency","branch":"main","order":4,"type":"compat",{rel}}},
@@ -1269,7 +1284,7 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
         std::fs::set_permissions(t.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o750)).unwrap();
-        let mut r = req(&home.join("kora").join("srv"));
+        let mut r = ready(req(&home.join("kora").join("srv")));
         r.service = true;
         let disk = |fix| Hooks { assume_admin: Some(true), disk: Some(SharedDisk(Arc::new(TinyDisk(u64::MAX)))), fix_permissions: fix, ..Hooks::default() };
         let e = preflight(&r, &disk(false), true).unwrap_err().to_string();
@@ -1314,7 +1329,7 @@ mod tests {
     fn enough_disk_passes_the_preflight_and_a_resumed_install_needs_only_working_room() {
         let t = tempfile::tempdir().unwrap();
         let dir = t.path().join("srv");
-        let mut r = req(&dir);
+        let mut r = ready(req(&dir));
         r.service = false;
         assert!(preflight(&r, &hooks_with_disk(100 * crate::space::GIB), false).is_ok());
         assert!(preflight(&r, &hooks_with_disk(3 * crate::space::GIB), false).is_err());
@@ -1353,10 +1368,12 @@ mod tests {
     #[test]
     fn real_run_requires_license_key_and_valid_ports() {
         let t = tempfile::tempdir().unwrap();
-        let mut r = req(&t.path().join("srv"));
+        let mut r = ready(req(&t.path().join("srv")));
         r.dry_run = false;
-        let e = run_with(&r, &mut Collect(vec![]), &Hooks::default()).unwrap_err();
-        assert!(e.to_string().contains("license key"));
+        r.license_key = None;
+        let e = run_with(&r, &mut Collect(vec![]), &hooks_with_disk(100 * crate::space::GIB)).unwrap_err();
+        assert_eq!(e.code, codes::INSTALL_LICENCE_MISSING);
+        assert!(e.to_string().contains("licence key"), "{e}");
         assert!(!t.path().join("srv").exists(), "nothing created before validation");
         r.ports.txadmin = r.ports.game;
         assert!(run_with(&r, &mut Collect(vec![]), &Hooks::default()).is_err());

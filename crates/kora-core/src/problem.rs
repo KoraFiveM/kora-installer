@@ -114,6 +114,8 @@ pub mod codes {
     pub const INSTALL_STEP_FAILED: &str = "install.step_failed";
     /// No licence key was given.
     pub const INSTALL_LICENCE_MISSING: &str = "install.licence_missing";
+    /// Several things are not ready for an install (each is listed with what to do).
+    pub const INSTALL_PREFLIGHT: &str = "install.not_ready";
     /// A port was taken after the questions were answered.
     pub const INSTALL_PORTS_BUSY: &str = "install.ports_busy";
     /// A tool (git, gh) is missing and Kora could not install it here.

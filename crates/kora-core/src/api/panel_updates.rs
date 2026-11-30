@@ -86,8 +86,10 @@ fn resource_json(r: &Resource) -> wire::CatalogResource {
         latest: r.latest.clone(),
         versions: r.versions.iter().map(|x| wire::CatalogRelease { version: x.version.clone(), tag: x.tag.clone(), commit: x.commit.clone() }).collect(),
         depends_on: r.depends_on.clone(),
+        conflicts_with: r.conflicts_with.clone(),
         creator: r.creator.clone(),
         dev_only: r.dev_only.then_some(true),
+        default_on: r.default_on.then_some(true),
     }
 }
 

@@ -28,7 +28,7 @@ const messages = {
   'install.installWizard.backgroundService': 'Background service',
   'install.installWizard.signTxadminCfxRe': 'Sign in to txAdmin with your Cfx.re account',
   'install.installWizard.rememberedFromLastInstall': '. Remembered from your last install.',
-  'install.installWizard.setKoraMakesLocal': 'Not set. Kora makes a local admin with a generated password.',
+  'install.installWizard.setKoraMakesLocal': 'Not set yet: check your Cfx.re username.',
   'install.installWizard.copiesGo': 'Your copies go to',
   'install.installWizard.chosenYet': 'Not chosen yet',
   'install.installWizard.korasAdministratorServiceDo': "Kora's administrator service will do these parts",

@@ -25,7 +25,7 @@ pub fn needed(dir: &Path) -> bool {
     if cfg!(windows) {
         c.service_unit.is_some()
     } else {
-        c.service_unit.is_some() || c.service_account.is_some()
+        !c.service_runs_as_owner && (c.service_unit.is_some() || c.service_account.is_some())
     }
 }
 

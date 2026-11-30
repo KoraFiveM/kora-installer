@@ -1081,8 +1081,16 @@ export type CatalogResource = {
   latest?: string,
   versions: Array<CatalogRelease>,
   depends_on: Array<string>,
+  /**
+   * Ids that cannot be installed together with this one (picking one of a pair is refused).
+   */
+  conflicts_with: Array<string>,
   creator?: string,
   dev_only?: boolean,
+  /**
+   * Optional resource that is installed by default (pre-ticked in the picker).
+   */
+  default_on?: boolean,
 };
 
 /**
@@ -1795,7 +1803,7 @@ export type GithubStatus = {
   problem: Problem | null,
 };
 
-export type Group = "pre" | "kora" | "standalone" | "cfx-default" | "default-maps" | "compat" | "props" | "bridges" | "creators" | "other";
+export type Group = "framework" | "gameplay" | "standalone" | "maps" | "compat" | "bridges" | "peds" | "tools" | "creators" | "other";
 
 /**
  * Another panel this one can see.

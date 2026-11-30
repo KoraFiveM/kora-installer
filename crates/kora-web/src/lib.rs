@@ -37,8 +37,8 @@ pub const BODY_LIMIT: usize = 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PanelError {
-    #[error("cannot listen on {addr}: {source} (is another panel running? choose --port)")]
-    Bind { addr: SocketAddr, source: std::io::Error },
+    #[error("cannot listen on {addr}: {source} ({hint})")]
+    Bind { addr: SocketAddr, source: std::io::Error, hint: String },
     /// Remote access is not set up for this bind, or its settings file cannot be read.
     #[error("{0}")]
     Remote(String),
@@ -120,6 +120,7 @@ impl AppState {
             hosts.push(format!("localhost:{}", addr.port()));
         }
         Self {
+            link_codes: Arc::new(security::LinkCodes::new(&token)),
             token: Arc::new(token),
             allowed_hosts: Arc::new(hosts),
             sessions: Arc::default(),
@@ -130,7 +131,6 @@ impl AppState {
             addr,
             // Memory only by default: nothing on disk is read, so tests and embedders stay local.
             remote: Arc::new(remote::Remote::memory()),
-            link_codes: Arc::default(),
             streams: Arc::default(),
             events: Arc::default(),
             fleet_cache: Arc::default(),
@@ -157,8 +157,8 @@ impl AppState {
         self.audit_home = Some(home);
         self
     }
-    /// A one-time code for a sign-in link: `http://127.0.0.1:<port>/#code=<code>`. Works once, for ten
-    /// minutes, from this computer only.
+    /// A one-time code for a sign-in link: `http://127.0.0.1:<port>/#code=<code>`. Works once, for
+    /// [`security::LINK_CODE_TTL`], from this computer only.
     pub fn mint_link_code(&self) -> String {
         self.link_codes.mint()
     }
@@ -254,8 +254,9 @@ use wire::SessionRequest as SessionReq;
 /// `GET /meta`. `identity` is `null` unless the request carries a valid session or bearer token;
 /// then it is `{name, provider: local|tailscale|token, role: viewer|operator|admin}` and `remote` says
 /// whether the request came from another computer. The UI reads these to hide what the role cannot do.
-pub(crate) async fn meta(Extension(caller): Extension<remote::Caller>, State(st): State<AppState>) -> Json<wire::Meta> {
-    Json(wire::Meta {
+pub(crate) async fn meta(Extension(caller): Extension<remote::Caller>, State(st): State<AppState>) -> Response {
+    let local = !caller.remote;
+    let mut r = Json(wire::Meta {
         version: env!("CARGO_PKG_VERSION").into(),
         api: 1,
         platform: if cfg!(windows) { wire::PlatformName::Windows } else { wire::PlatformName::Linux },
@@ -273,6 +274,15 @@ pub(crate) async fn meta(Extension(caller): Extension<remote::Caller>, State(st)
                 .as_ref()
                 .is_some_and(|i| i.provider == remote::Provider::Token && st.remote.auth_store().ok().and_then(|s| remote::auth::db::state(&s, &i.name).ok()).is_some_and(|s| !s.strong())),
     })
+    .into_response();
+    // Which panel this is (a hash of its token), so `kora` on this computer can tell its own panel from
+    // another account's on the same port. Never sent to other computers.
+    if local {
+        if let Ok(v) = HeaderValue::from_str(&security::instance_id(&st.token)) {
+            r.headers_mut().insert(security::INSTANCE_HEADER, v);
+        }
+    }
+    r
 }
 
 fn hostname() -> String {
@@ -314,19 +324,26 @@ pub(crate) async fn session_create(
         if st.limiter.locked() {
             return Err(ApiError::rate_limited("too many failed attempts, try again later"));
         }
-        let ok = match (code, token) {
-            (Some(c), _) => st.link_codes.consume(c),
+        use security::CodeUse;
+        let outcome = match (code, token) {
+            (Some(c), _) => st.link_codes.check(c),
             // A pasted code from a link arrives as `token` (the box takes either); one attempt either way.
-            (None, Some(t)) => security::ct_eq(t, &st.token) || st.link_codes.consume(t),
-            (None, None) => false,
+            (None, Some(t)) if security::ct_eq(t, &st.token) => CodeUse::Accepted,
+            (None, Some(t)) => st.link_codes.check(t),
+            (None, None) => CodeUse::Invalid,
         };
-        if !ok {
-            st.limiter.failure();
-            return Err(ApiError::unauthorized(if code.is_some() {
-                "That sign-in link has expired or was already used. Run `kora panel` again for a new one."
-            } else {
-                "That sign-in code is not right, has expired or was already used. Run `kora panel` again for a new link."
-            }));
+        match outcome {
+            CodeUse::Accepted => {}
+            // A real link of this panel that ran out or was opened twice: not a guess, so not counted.
+            CodeUse::Stale => return Err(ApiError::unauthorized("That sign-in link was already used or has expired (links work once, for 30 minutes). Get a new one with `kora panel --print-link`.")),
+            CodeUse::Invalid => {
+                st.limiter.failure();
+                return Err(ApiError::unauthorized(if code.is_some() {
+                    "That sign-in link is not for this panel. It may belong to another account's Kora Panel, or the sign-in token was changed. Get a new one with `kora panel --print-link` (as the account that runs the panel)."
+                } else {
+                    "That sign-in code or link is not right. Get a new link with `kora panel --print-link`."
+                }));
+            }
         }
         st.limiter.success();
         (st.sessions.create(), remote::Identity::local())
@@ -558,13 +575,23 @@ pub fn run(opts: PanelOptions) -> Result<(), PanelError> {
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     rt.block_on(async move {
         let addr = SocketAddr::new(opts.bind, opts.port);
-        let listener = bind_retrying(addr).await.map_err(|source| PanelError::Bind { addr, source })?;
+        let listener = bind_retrying(addr).await.map_err(|source| {
+            let hint = match (source.kind(), launch::port_owner(addr.port())) {
+                (std::io::ErrorKind::AddrInUse, Some(owner)) => {
+                    format!("the account {owner} is using this port, maybe with its own Kora Panel; run `kora panel --setup` to move this account's panel to a free port, or choose --port")
+                }
+                _ => "is another panel running? choose --port".to_string(),
+            };
+            PanelError::Bind { addr, source, hint }
+        })?;
         let addr = listener.local_addr()?;
         let token = opts.token.clone().unwrap_or_else(security::random_hex);
         // The real panel keeps its jobs in the store: history survives a restart, and what was running when the last panel died is
         // marked interrupted. (Tests use `AppState::system` with the in-memory registry and never touch the Kora folder.)
-        let state =
+        let mut state =
             AppState::system(token.clone(), addr).with_registry(JobRegistry::durable()).with_audit(kora_core::installer::registry::kora_home()).with_remote(rem).with_tls_manager(tls_mgr.clone());
+        // Used sign-in codes stay used across a restart (codes themselves are signed and need no memory).
+        state.link_codes = Arc::new(security::LinkCodes::new(&token).persist_used(kora_core::monitor::panel_service::home().join("panel-link-codes-used")));
         tokio::spawn(tls_mgr.clone().maintain());
         for w in &warnings {
             eprintln!("{w}");
@@ -585,7 +612,7 @@ pub fn run(opts: PanelOptions) -> Result<(), PanelError> {
             let url = launch::code_link(addr.port(), &state.mint_link_code());
             let url = launch::with_landing(&url, opts.landing.as_deref().unwrap_or("/"));
             println!("Kora Panel: {url}");
-            println!("The link works once, within 10 minutes. `kora panel` shows a new one while this runs.");
+            println!("The link works once, within 30 minutes. `kora panel --print-link` makes a new one while this runs.");
             // The tunnel hint is for people on a machine without a desktop, whether or not we would have
             // tried to open a browser (`--no-open` must not hide it).
             if launch::is_headless() {
