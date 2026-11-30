@@ -5,6 +5,9 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **`[pre]` starts first.** On servers using the older folder layout (kora_lib, kora_sql, kora_core and kora_inventory in `[pre]`), a new install ensured `[compat]` before `[pre]`, so every resource needing kora_core failed with `Could not find dependency kora_core`. `[pre]` is now always ensured first. When adding resources needs to add `ensure [pre]`, it goes before the first folder line rather than at the end. Existing lines are still never moved: on a server with this problem, move `ensure [pre]` to the top of the folder `ensure` lines by hand.
+
 ### Changed
 - **The resource list always comes from GitHub.** Installing, adding resources and updating production servers read the live catalog and txAdmin recipe every time. If either cannot be read (no internet, GitHub unreachable, or an invalid file), the action stops with `could not read the Kora release list from GitHub: <reason>` instead of quietly using a copy built into the installer, so a server is never installed or updated from an out-of-date list. The built-in copies are now used by the tests only.
 
