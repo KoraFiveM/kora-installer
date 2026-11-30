@@ -178,7 +178,7 @@ pub struct InstallRequest {
     pub firewall: bool,
     /// When forking: the GitHub organisation (or user) to fork into; `None` = the signed-in account.
     pub github_owner: Option<String>,
-    /// Catalog URL or local path override (tests / offline). `None` = default + embedded fallback.
+    /// Catalog URL or local path override (tests / offline). `None` = the live default catalog.
     pub catalog: Option<String>,
     /// Plan only: describe every step and change, execute nothing.
     pub dry_run: bool,

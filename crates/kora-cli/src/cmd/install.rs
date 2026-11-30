@@ -124,7 +124,7 @@ pub(crate) struct InstallArgs {
     /// With --source fork: the GitHub user or organisation to fork into (`list` shows the choices; default: your own account). The old name --github-owner still works.
     #[arg(long = "fork-owner", alias = "github-owner", value_name = "LOGIN_OR_ORG")]
     pub(crate) github_owner: Option<String>,
-    /// Catalog file or URL (default: the public catalog with an embedded fallback). Env: KORA_CATALOG.
+    /// Catalog file or URL (default: the live public catalog; there is no built-in copy). Env: KORA_CATALOG.
     #[arg(long, hide = true)]
     pub(crate) catalog: Option<String>,
     /// Database admin user used once to create the new database + user (password: KORA_DB_ADMIN_PASSWORD).
