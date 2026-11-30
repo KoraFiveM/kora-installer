@@ -63,9 +63,26 @@ pub fn resolve(program: &str) -> OsString {
     resolve_with(program, true, std::env::var("SystemRoot").ok().as_deref(), std::env::var_os("PATH").as_ref(), exe_dir.as_deref(), &|p| p.is_file())
 }
 
-/// `std::process::Command` for `program` with the lookup above applied.
+/// `std::process::Command` for `program` with the lookup above applied, and (Windows) no console window.
 pub fn command(program: &str) -> std::process::Command {
-    std::process::Command::new(resolve(program))
+    let mut c = std::process::Command::new(resolve(program));
+    hide_window(&mut c);
+    c
+}
+
+/// Windows: start `cmd` without a console window of its own (`CREATE_NO_WINDOW`; ignored for GUI programs).
+///
+/// The panel runs without a console (the desktop app and the service start it hidden), so every console
+/// tool it starts (git, tasklist, netstat, sc, powershell, ...) would otherwise open a fresh window that
+/// flashes up and closes again, many times a minute for the ones that are polled. Every caller here pipes
+/// or discards the tool's input and output, so none of them needs a visible console.
+pub fn hide_window(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd
 }
 
 /// Run `cmd` to the end with a time limit, for programs an installer, a service or a custom action starts: nobody can
@@ -82,6 +99,7 @@ pub fn output_within(mut cmd: std::process::Command, limit: std::time::Duration)
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    hide_window(&mut cmd);
     let mut child = cmd.spawn()?;
     let reader = |pipe: Option<Box<dyn Read + Send>>| {
         let (tx, rx) = mpsc::channel::<Vec<u8>>();

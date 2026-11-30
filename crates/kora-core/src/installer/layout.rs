@@ -21,13 +21,18 @@ pub fn top_folder(rel: &str) -> String {
     first.to_string()
 }
 
+/// The older layout's folder for the framework itself; it must be ensured before every other folder.
+pub const PRE: &str = "[pre]";
+
 /// Folders that are always created on disk (empty) and therefore always ensured.
 const ALWAYS_ENSURED: [&str; 2] = ["[addons]", "[streamedassets]"];
 
 /// The folders to ensure for a new install holding `rels`, in load order: the order of
 /// [`ENSURE_ORDER`], keeping only folders that hold an installed resource plus the always-created
-/// `[addons]` and `[streamedassets]`. Folders of older catalogs (`[pre]`, `[standalone]`, ...)
-/// are placed just before `[kora]`, in first-seen order.
+/// `[addons]` and `[streamedassets]`. Folders of older catalogs (`[standalone]`, `[default-maps]`,
+/// ...) are placed just before `[kora]`, in first-seen order, except [`PRE`], which holds kora_lib,
+/// kora_sql, kora_core and kora_inventory in those layouts and is always ensured first: `[compat]`
+/// and everything after it need them.
 pub fn ensure_for_new<'a>(rels: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let mut legacy: Vec<String> = Vec::new();
     let mut loose: Vec<String> = Vec::new();
@@ -45,6 +50,9 @@ pub fn ensure_for_new<'a>(rels: impl IntoIterator<Item = &'a str>) -> Vec<String
     }
     let used = |f: &str| tops.iter().any(|t| t == f);
     let mut out: Vec<String> = Vec::new();
+    if let Some(i) = legacy.iter().position(|f| f == PRE) {
+        out.push(legacy.remove(i));
+    }
     for f in ENSURE_ORDER {
         if f == "[kora]" {
             out.extend(legacy.iter().cloned());
@@ -92,13 +100,22 @@ pub fn missing_ensures(cfg: &str, folders: &[String]) -> Vec<String> {
 }
 
 /// `cfg` with an `ensure <folder>` line added for every folder not already ensured, in the order
-/// given, or `None` when nothing is missing. Existing lines are never touched or reordered.
+/// given, or `None` when nothing is missing. Existing lines are never touched or reordered. A
+/// missing [`PRE`] goes in front of the first `ensure [folder]` line instead of at the end, so the
+/// framework still starts before the folders that need it.
 pub fn append_ensures(cfg: &str, folders: &[String]) -> Option<String> {
     let mut out = cfg.to_string();
     let mut changed = false;
     for f in folders {
         if has_ensure(&out, f) {
             continue;
+        }
+        if f == PRE {
+            if let Some(at) = first_folder_ensure(&out) {
+                out.insert_str(at, &format!("ensure {f}\n"));
+                changed = true;
+                continue;
+            }
         }
         if !out.is_empty() && !out.ends_with('\n') {
             out.push('\n');
@@ -107,6 +124,19 @@ pub fn append_ensures(cfg: &str, folders: &[String]) -> Option<String> {
         changed = true;
     }
     changed.then_some(out)
+}
+
+/// Byte offset of the first `ensure [folder]` line of `cfg`, if any.
+fn first_folder_ensure(cfg: &str) -> Option<usize> {
+    let mut at = 0;
+    for line in cfg.split_inclusive('\n') {
+        let mut w = line.split_whitespace();
+        if w.next() == Some("ensure") && w.next().is_some_and(|n| n.starts_with('[')) {
+            return Some(at);
+        }
+        at += line.len();
+    }
+    None
 }
 
 /// The folders (in [`ENSURE_ORDER`] order, other ones after) that the given relative paths live in.
@@ -147,6 +177,9 @@ mod tests {
     fn older_catalog_folders_load_before_kora() {
         let v = ensure_for_new(["[pre]/kora_lib", "[default-maps]/x", "[standalone]/y", "[kora]/z", "[pre]/other"]);
         assert_eq!(&v[..4], ["[pre]", "[default-maps]", "[standalone]", "[kora]"]);
+        // The framework folder comes before [compat] (whose resources need kora_core), not just before [kora].
+        let v = ensure_for_new(["[compat]/qb-core", "[default-maps]/m", "[pre]/kora_core", "[standalone]/s", "[kora]/k"]);
+        assert_eq!(v, ["[pre]", "[compat]", "[default-maps]", "[standalone]", "[kora]", "[addons]", "[streamedassets]"]);
         assert_eq!(v.last().unwrap(), "[streamedassets]");
         assert!(ensure_for_new(["loose_res"]).contains(&"loose_res".to_string()));
     }
@@ -175,6 +208,10 @@ mod tests {
         assert!(append_ensures(&new, &["[bridges]".into()]).is_none());
         assert_eq!(append_ensures("a", &["[x]".into()]).unwrap(), "a\nensure [x]\n");
         assert!(append_ensures("# ensure [x]\n", &["[x]".into()]).is_some(), "a comment does not count");
+        // A missing [pre] goes before the first folder ensure, everything else stays where it was.
+        let cfg = "exec x\nensure mapmanager\nensure [compat]\nensure [kora]\n";
+        assert_eq!(append_ensures(cfg, &["[pre]".into(), "[bridges]".into()]).unwrap(), "exec x\nensure mapmanager\nensure [pre]\nensure [compat]\nensure [kora]\nensure [bridges]\n");
+        assert_eq!(append_ensures("exec x\n", &["[pre]".into()]).unwrap(), "exec x\nensure [pre]\n");
     }
 
     #[test]
