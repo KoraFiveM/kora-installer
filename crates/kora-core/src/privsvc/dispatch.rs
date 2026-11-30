@@ -374,11 +374,10 @@ mod tests {
         for verb in ["start", "stop", "restart"] {
             assert!(matches!(ctl(&h, me(), verb, &record), Reply::Ran(Ran { code: 0, .. })));
         }
-        assert_eq!(seen.borrow().iter().map(|a| a.join(" ")).collect::<Vec<_>>(), [
-            format!("--no-elevate server-control start {DIR}"),
-            format!("--no-elevate server-control stop {DIR}"),
-            format!("--no-elevate server-control restart {DIR}"),
-        ]);
+        assert_eq!(
+            seen.borrow().iter().map(|a| a.join(" ")).collect::<Vec<_>>(),
+            [format!("--no-elevate server-control start {DIR}"), format!("--no-elevate server-control stop {DIR}"), format!("--no-elevate server-control restart {DIR}"),]
+        );
         assert_eq!(h.ledger.borrow().owners.len(), 1);
         assert!(h.log.borrow().last().unwrap().contains("uid:1000 (jo) | server restart | done"), "{:?}", h.log.borrow());
         // Someone else allowed on the service: not my folder, and with a folder of their own, still my service.

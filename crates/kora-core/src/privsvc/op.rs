@@ -247,7 +247,13 @@ impl Op {
     /// The server folder this operation works on, if any (the service checks it on its side).
     pub fn dir(&self) -> Option<&str> {
         match self {
-            Op::Step { dir, .. } | Op::ScheduleSet { dir, .. } | Op::ScheduleOff { dir } | Op::BackupJobSet { dir, .. } | Op::BackupJobOff { dir } | Op::HandOver { dir } | Op::ServerControl { dir, .. } => Some(dir),
+            Op::Step { dir, .. }
+            | Op::ScheduleSet { dir, .. }
+            | Op::ScheduleOff { dir }
+            | Op::BackupJobSet { dir, .. }
+            | Op::BackupJobOff { dir }
+            | Op::HandOver { dir }
+            | Op::ServerControl { dir, .. } => Some(dir),
             _ => None,
         }
     }
@@ -751,7 +757,9 @@ mod tests {
             assert_eq!(parse("server-control", &op.child_args()[2..], &BTreeMap::new()), Ok(op.clone()));
             assert_eq!((op.label(), op.dir()), (format!("server {w}"), Some(DIR)));
         }
-        for args in [vec![], vec!["start"], vec![DIR], vec!["enable", DIR], vec!["kill", DIR], vec!["start", "relative"], vec!["start", "/a/../b"], vec!["start", DIR, "--now"], vec!["start", "kora-main"]] {
+        for args in
+            [vec![], vec!["start"], vec![DIR], vec!["enable", DIR], vec!["kill", DIR], vec!["start", "relative"], vec!["start", "/a/../b"], vec!["start", DIR, "--now"], vec!["start", "kora-main"]]
+        {
             assert!(p("server-control", &args).is_err(), "{args:?}");
         }
     }

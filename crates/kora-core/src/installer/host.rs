@@ -450,7 +450,11 @@ fn through_admin_service(dir: &Path, action: crate::service::ControlAction) -> V
         }
     }) {
         Ok(a) if a.ok => Via::Done,
-        Ok(a) => Via::Failed(Problem::generic(a.message.filter(|m| !m.trim().is_empty()).unwrap_or(if last.is_empty() { format!("the background service could not {}", crate::privsvc::op::control_word(action)) } else { last }))),
+        Ok(a) => Via::Failed(Problem::generic(a.message.filter(|m| !m.trim().is_empty()).unwrap_or(if last.is_empty() {
+            format!("the background service could not {}", crate::privsvc::op::control_word(action))
+        } else {
+            last
+        }))),
         Err(client::ClientError::Refused(why)) => Via::Refused(why),
         Err(client::ClientError::Unavailable(_)) => Via::NotThere,
         Err(client::ClientError::Broken(m)) => Via::Refused(m),
