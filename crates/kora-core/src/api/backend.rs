@@ -94,7 +94,8 @@ pub trait Backend {
     /// Start, stop or restart like the CLI: through the OS service when there is one, else by
     /// launching / stopping the detached process. `Err` carries why the server did not come up.
     fn control(&mut self, e: &ServerEntry, a: ControlAction) -> Res<()>;
-    /// Resource names known for this server (for picking in the Ensure screen).
+    /// Resource names whose folder is still in this server's `resources/` directory.
+    /// A recorded resource whose folder has been removed is not listed.
     fn resources(&mut self, e: &ServerEntry) -> Vec<String>;
     /// The folder of an installed resource: the name FXServer knows it by (`start <folder>`). It can
     /// differ from the id [`resources`](Self::resources) lists (`kora-lib` lives in `kora_lib`).

@@ -1,3 +1,13 @@
+## Kora Installer v0.9.5
+
+The resources page follows the server's resources folder.
+
+### Fixed
+- **A resource whose folder you removed no longer shows as installed.** The page listed every resource remembered from the install, so a deleted folder (for example `[cfx-default]`) stayed on the list. It now lists the resources whose folder is still in `resources/`, and looks again every few seconds. Kora still remembers the install: put the folder back and the row returns. `server.cfg` is not changed, so remove the `ensure` line of a folder you deleted yourself.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Your servers keep working. `kora panel restart` loads the new version of the background panel.
+
 ## Kora Installer v0.9.4
 
 Updating Kora on Linux now restarts what runs it.

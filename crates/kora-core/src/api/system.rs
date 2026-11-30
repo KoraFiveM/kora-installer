@@ -167,6 +167,21 @@ fn control_with(ops: &dyn ControlOps, server: &str, a: ControlAction) -> Res<()>
     ops.service_control(server, a).map_err(|e| e.lead(&format!("could not {verb} '{server}'")))
 }
 
+/// Ids of recorded resources whose folder is still under `resources/`.
+fn present_ids(sf: &ServerFile) -> Vec<String> {
+    sf.resources.iter().filter(|r| resource_on_disk(sf, r)).map(|r| r.id.clone()).collect()
+}
+
+/// The recorded path is a real directory inside this server's `resources/` folder.
+fn resource_on_disk(sf: &ServerFile, rec: &crate::installer::registry::ResourceRecord) -> bool {
+    use std::path::Component;
+    let rel = Path::new(&rec.path);
+    if rec.path.is_empty() || rel.is_absolute() || rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+        return false;
+    }
+    sf.dir.join("resources").join(rel).is_dir()
+}
+
 /// The folder name (last part of the recorded path) of the resource with this id.
 fn folder_of(sf: &ServerFile, id: &str) -> Option<String> {
     let r = sf.resources.iter().find(|r| r.id == id)?;
@@ -219,11 +234,14 @@ impl Backend for SystemBackend {
     }
 
     fn resources(&mut self, e: &ServerEntry) -> Vec<String> {
-        ServerFile::load(&e.dir).map(|s| s.resources.into_iter().map(|r| r.id).collect()).unwrap_or_default()
+        ServerFile::load(&e.dir).map(|s| present_ids(&s)).unwrap_or_default()
     }
 
     fn resource_folder(&mut self, e: &ServerEntry, id: &str) -> Option<String> {
-        folder_of(&ServerFile::load(&e.dir).ok()?, id)
+        let sf = ServerFile::load(&e.dir).ok()?;
+        let rec = sf.resources.iter().find(|r| r.id == id)?;
+        // Gone from disk: not installed, even if the record still names it.
+        resource_on_disk(&sf, rec).then(|| folder_of(&sf, id)).flatten()
     }
 
     fn ensure(&mut self, e: &ServerEntry, name: &str, restart: bool) -> Res<String> {
@@ -318,7 +336,7 @@ impl Backend for SystemBackend {
     fn add_catalog(&mut self, e: &ServerEntry) -> Res<(Catalog, Vec<String>, Option<String>)> {
         let sf = ServerFile::load(&e.dir).map_err(|x| x.lead(&format!("Can't read {}", e.dir.join("kora-server.json").display())))?;
         let (cat, note) = add::load_catalog()?;
-        Ok((cat, add::installed_ids(&sf), note))
+        Ok((cat, present_ids(&sf), note))
     }
 
     fn add_plan(&mut self, e: &ServerEntry, ids: &[String]) -> Res<AddPlan> {
@@ -496,6 +514,43 @@ mod tests {
         assert_eq!(folder_of(&sf, "plain").as_deref(), Some("plain"));
         assert_eq!(folder_of(&sf, "kora_lib"), None, "looked up by id, like the list the panel shows");
         assert_eq!(folder_of(&sf, "odd"), None);
+    }
+
+    #[test]
+    fn the_installed_list_follows_the_folder() {
+        use crate::installer::registry::{PortsRecord, ResourceRecord, ServerEntry};
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join("resources/[kora]/kora_lib")).unwrap();
+        let rec = |id: &str, path: &str| ResourceRecord { id: id.into(), path: path.into(), ..Default::default() };
+        let sf = ServerFile {
+            source: None,
+            versions: None,
+            name: "a".into(),
+            mode: installer::Mode::Production,
+            dir: d.path().to_path_buf(),
+            ports: PortsRecord { game: 30120, txadmin: 40120 },
+            game_build: 0,
+            artifact_build: 0,
+            database: None,
+            github_owner: None,
+            created_unix: 0,
+            kora_version: String::new(),
+            resources: vec![rec("kora-lib", "[kora]/kora_lib"), rec("cfx-default", "[cfx-default]"), rec("escape", "../outside")],
+        };
+        sf.save().unwrap();
+        let e = ServerEntry {
+            name: "a".into(),
+            dir: d.path().to_path_buf(),
+            mode: installer::Mode::Production,
+            source: None,
+            versions: None,
+            ports: PortsRecord { game: 30120, txadmin: 40120 },
+            created_unix: 0,
+        };
+        let mut backend = SystemBackend;
+        assert_eq!(backend.resources(&e), ["kora-lib"]);
+        assert_eq!(backend.resource_folder(&e, "kora-lib").as_deref(), Some("kora_lib"));
+        assert_eq!(backend.resource_folder(&e, "cfx-default"), None, "the record remains, the folder does not");
     }
 
     #[test]

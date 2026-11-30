@@ -5,6 +5,13 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-11-30
+
+The resources page follows the server's resources folder.
+
+### Fixed
+- **The resources page follows the folder.** Installed resources are the ones still in the server's `resources` folder, not every name remembered from the install. The page checks again every few seconds, so removing a folder drops that row. The install record is kept: put the folder back and the row returns.
+
 ## [0.9.4] - 2026-11-30
 
 Updating Kora on Linux now restarts what runs it.
