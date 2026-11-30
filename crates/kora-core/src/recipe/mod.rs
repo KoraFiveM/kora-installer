@@ -17,7 +17,9 @@ use std::collections::HashSet;
 /// Public recipe location (read straight from GitHub, like the catalog).
 pub const RECIPE_URL: &str = "https://raw.githubusercontent.com/KoraFiveM/txAdminRecipe/main/recipe.yaml";
 
-/// Snapshot of the recipe embedded in the binary, used when GitHub cannot be reached.
+/// A fixed copy of the recipe for tests only (and other crates' tests through the `fake` feature).
+/// It is never compiled into the installer, which always reads [`RECIPE_URL`].
+#[cfg(any(test, feature = "fake"))]
 pub const EMBEDDED_SNAPSHOT: &str = include_str!("../../assets/recipe.yaml");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -234,6 +236,7 @@ impl Recipe {
         Ok(Recipe { resources: out })
     }
 
+    #[cfg(any(test, feature = "fake"))]
     pub fn embedded() -> Recipe {
         Self::parse(EMBEDDED_SNAPSHOT).expect("embedded recipe snapshot is valid (checked by a test)")
     }

@@ -179,8 +179,8 @@ pub fn select_resources<'a>(cat: &'a Catalog, sel: &ResourceSelection, dev: bool
     Ok(ordered.into_iter().filter(|r| wanted.contains(&norm_id(&r.id))).collect())
 }
 
-/// Load the catalog per the request: explicit path/URL (must be valid), else default URL with
-/// embedded fallback. Returns the catalog and an optional note.
+/// Load the catalog per the request: explicit path/URL (must be valid), else the live default
+/// catalog and recipe (an error if they cannot be read). Returns the catalog and an optional note.
 pub fn load_catalog(req: &InstallRequest, hooks: &Hooks) -> Result<(Catalog, Option<String>)> {
     match req.catalog.as_deref() {
         Some(src) if src.starts_with("http://") || src.starts_with("https://") => {
@@ -192,12 +192,8 @@ pub fn load_catalog(req: &InstallRequest, hooks: &Hooks) -> Result<(Catalog, Opt
             Ok((Catalog::parse_validated(&text).map_err(|e| Problem::generic(e.to_string()))?, None))
         }
         None => {
-            let (c, origin) = catalog::load(&hooks.http, catalog::CATALOG_URL).map_err(|e| Problem::generic(e.to_string()))?;
-            let note = match origin {
-                catalog::CatalogOrigin::Remote => None,
-                catalog::CatalogOrigin::Embedded(why) => Some(format!("Used the catalog bundled with this installer ({why}).")),
-            };
-            Ok((c, note))
+            let c = catalog::load(&hooks.http, catalog::CATALOG_URL).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
+            Ok((c, None))
         }
     }
 }

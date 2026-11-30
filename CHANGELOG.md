@@ -5,6 +5,9 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The resource list always comes from GitHub.** Installing, adding resources and updating production servers read the live catalog and txAdmin recipe every time. If either cannot be read (no internet, GitHub unreachable, or an invalid file), the action stops with `could not read the Kora release list from GitHub: <reason>` instead of quietly using a copy built into the installer, so a server is never installed or updated from an out-of-date list. The built-in copies are now used by the tests only.
+
 ## [0.9.0] - 2026-11-29
 
 What Kora installs now comes from the txAdmin recipe, every install problem is listed at once with what to do about it, and force update tells you whether your kept-aside changes still fit.
