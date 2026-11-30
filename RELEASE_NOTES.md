@@ -1,3 +1,17 @@
+## Kora Installer v0.9.1
+
+No more console windows flashing on Windows, and the framework starts first on `[pre]` servers.
+
+### Fixed
+- **Windows: console windows no longer flash up** every few seconds while the Kora app or panel is running. The tools Kora runs in the background now start hidden.
+- **`[pre]` starts first.** On servers with the older folder layout (kora_lib, kora_sql, kora_core and kora_inventory in `[pre]`), a new install ensured `[compat]` before `[pre]`, so resources failed with `Could not find dependency kora_core`. `[pre]` is now always ensured first. Existing `server.cfg` lines are never moved: on a server that already has this problem, move `ensure [pre]` above the other folder `ensure` lines by hand.
+
+### Changed
+- **The resource list always comes from GitHub.** Installing, adding resources and updating read the live catalog and txAdmin recipe every time. If GitHub cannot be reached, the action stops and says why instead of using an out-of-date built-in copy.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Your servers keep working. `kora panel restart` loads the new version of the background panel.
+
 ## Kora Installer v0.9.0
 
 The recipe decides what Kora installs, and install problems come as one list.

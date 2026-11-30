@@ -5,7 +5,12 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-11-30
+
+Console windows no longer flash up while Kora runs on Windows, and servers using the `[pre]` folder start their framework first.
+
 ### Fixed
+- **Windows: no more flashing console windows.** While the desktop app or the background panel was running, black and white console windows kept opening and closing on screen. The panel has no console of its own, so every command-line tool it started (git, tasklist, netstat, sc, PowerShell, the database tools) got a new window. All of them now start without a window.
 - **`[pre]` starts first.** On servers using the older folder layout (kora_lib, kora_sql, kora_core and kora_inventory in `[pre]`), a new install ensured `[compat]` before `[pre]`, so every resource needing kora_core failed with `Could not find dependency kora_core`. `[pre]` is now always ensured first. When adding resources needs to add `ensure [pre]`, it goes before the first folder line rather than at the end. Existing lines are still never moved: on a server with this problem, move `ensure [pre]` to the top of the folder `ensure` lines by hand.
 
 ### Changed
