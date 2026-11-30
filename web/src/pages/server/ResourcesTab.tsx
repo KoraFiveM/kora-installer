@@ -5,6 +5,7 @@ import { Loader2, Play, RefreshCw, RotateCw, Square } from 'lucide-react'
 import { api } from '@/api/client'
 import type { AddOutcome, AddPlan, ControlAction, ResourceBranch, ServerDetail } from '@/api/types'
 import { useJob } from '@/hooks/useJob'
+import { SERVER_POLL_MS } from '@/hooks/useServerEvents'
 import { useRole, whyNot } from '@/hooks/useRole'
 import { useKept } from '@/lib/kept'
 import { Alert } from '@/components/ui/alert'
@@ -247,7 +248,9 @@ function InstalledList({ server: s, installed, updates: u }: { server: ServerDet
 }
 
 export function ResourcesTab({ server: s }: { server: ServerDetail }) {
-  const list = useQuery({ queryKey: ['resources', s.name], queryFn: () => api.resources.list(s.name) })
+  // The install record remembers every resource ever installed. The list follows the folder, and
+  // keeps looking, so removing a folder drops the row without editing that record.
+  const list = useQuery({ queryKey: ['resources', s.name], queryFn: () => api.resources.list(s.name), refetchInterval: SERVER_POLL_MS })
   const installed = list.data ?? []
   const updates = useUpdates(s.name)
   return (
