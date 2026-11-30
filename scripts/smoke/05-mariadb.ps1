@@ -63,7 +63,7 @@ for ($i = 0; $i -lt 20 -and $null -eq $pw; $i++) {
 Assert-That ($null -ne $pw) 'the existing server accepts root (empty password or "root")'
 $env:KORA_DB_ADMIN_PASSWORD = $pw
 $d = 'C:\kora-smoke\dbx'
-$r = Invoke-Native $kora @('install', '--name', 'dbx', '--dir', $d, '--game-port', '32120', '--txadmin-port', '42120', '--db', 'install', '--db-admin-user', 'root', '-y')
+$r = Invoke-Native $kora @('install', '--cfx-identifier', 'fivem:1', '--name', 'dbx', '--dir', $d, '--game-port', '32120', '--txadmin-port', '42120', '--db', 'install', '--db-admin-user', 'root', '-y')
 Show 'kora install --db install (existing server present)' $r
 Assert-That ($r.Code -eq 0) 'install uses the existing server and exits 0'
 Assert-That (-not (Test-Path $pd)) 'Kora did NOT install a second MariaDB next to the existing one'
@@ -133,7 +133,7 @@ Assert-That (-not (Test-Path $pd)) 'no Kora MariaDB folder yet'
 $hold = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, 3306)
 $hold.Start()
 $d = 'C:\kora smoke ünï\db one'
-$r = Invoke-Native $kora @('install', '--name', 'dbsmoke', '--dir', $d, '--game-port', '33120', '--txadmin-port', '43120', '--db', 'install', '-y')
+$r = Invoke-Native $kora @('install', '--cfx-identifier', 'fivem:1', '--name', 'dbsmoke', '--dir', $d, '--game-port', '33120', '--txadmin-port', '43120', '--db', 'install', '-y')
 Show 'kora install --db install' $r
 Assert-That ($r.Code -eq 0) 'kora install --db install exits 0'
 Assert-That ($r.Output -match 'MariaDB') 'the output mentions the MariaDB it installed'
@@ -167,7 +167,7 @@ Assert-That ($x.Output -eq '1') "the user exists server-side (got '$($x.Output)'
 
 # Running the install again reuses the same MariaDB (no second service).
 $d2 = 'C:\kora smoke ünï\db two'
-$r = Invoke-Native $kora @('install', '--name', 'dbsmoke2', '--dir', $d2, '--game-port', '34120', '--txadmin-port', '44120', '--db', 'install', '-y')
+$r = Invoke-Native $kora @('install', '--cfx-identifier', 'fivem:1', '--name', 'dbsmoke2', '--dir', $d2, '--game-port', '34120', '--txadmin-port', '44120', '--db', 'install', '-y')
 Assert-That ($r.Code -eq 0) 'a second server with --db install reuses the Kora MariaDB'
 Assert-That (@(Get-Service 'KoraMariaDB_*').Count -eq 1) 'still exactly one Kora MariaDB service'
 $c2 = Read-DbName $d2

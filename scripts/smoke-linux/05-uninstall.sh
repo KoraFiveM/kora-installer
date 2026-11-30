@@ -7,7 +7,7 @@ D="$SMOKE_ROOT/srv"; NAME=smoke
 export CFX_LICENSE_KEY="$FAKE_KEY" KORA_DB_ADMIN_PASSWORD=root
 sql() { docker exec -e MYSQL_PWD=root kora-smoke-db mariadb -h127.0.0.1 -uroot -N -B -e "$1"; }
 jget() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1" "$2"; }
-install_it() { kora install --name $NAME --dir "$D" --game-port $GAME_PORT --txadmin-port $TX_PORT --db existing --db-admin-user root -y; }
+install_it() { kora install --cfx-identifier fivem:1 --name $NAME --dir "$D" --game-port $GAME_PORT --txadmin-port $TX_PORT --db existing --db-admin-user root -y; }
 db_rows() { sql "SELECT (SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='$DB') + (SELECT COUNT(*) FROM mysql.user WHERE user='$DBUSER')"; }
 
 step "1. install a server with a database"

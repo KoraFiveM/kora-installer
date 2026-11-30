@@ -12,7 +12,7 @@ UNIT=/etc/systemd/system/$SVC.service
 ACCOUNT=kora-$NAME
 export CFX_LICENSE_KEY="$FAKE_KEY"
 state() { systemctl is-active "$SVC" 2>/dev/null || true; }
-install_it() { kora install --mode prod --name $NAME --dir "$D" --game-port $GAME_PORT --txadmin-port $TX_PORT --db skip --service -y; }
+install_it() { kora install --cfx-identifier fivem:1 --mode prod --name $NAME --dir "$D" --game-port $GAME_PORT --txadmin-port $TX_PORT --db skip --service -y; }
 txadmin_up() { curl -s -o /dev/null --max-time 5 "http://127.0.0.1:$TX_PORT/"; }
 assert_gone() {
   assert "unit file $UNIT is gone" test ! -e "$UNIT"

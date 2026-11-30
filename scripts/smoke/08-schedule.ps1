@@ -9,7 +9,7 @@ $env:CFX_LICENSE_KEY = 'cfxk_FAKEFAKEFAKEFAKEFAKE_smoke'
 
 function Get-TaskXml { $o = (& schtasks.exe /Query /TN $task /XML 2>&1 | Out-String); if ($LASTEXITCODE -ne 0) { $null } else { $o } }
 
-$r = Invoke-Native $kora @('install', '--name', 'sched', '--dir', $srv, '--game-port', '31130', '--txadmin-port', '41130', '--db', 'skip', '-y'); Show 'kora install sched' $r
+$r = Invoke-Native $kora @('install', '--cfx-identifier', 'fivem:1', '--name', 'sched', '--dir', $srv, '--game-port', '31130', '--txadmin-port', '41130', '--db', 'skip', '-y'); Show 'kora install sched' $r
 Assert-That ($r.Code -eq 0) 'install of the schedule test server exits 0'
 
 $r = Invoke-Native $kora @('schedule', 'show', 'sched'); Show 'schedule show (nothing yet)' $r

@@ -271,7 +271,7 @@ pub fn check_db_admin(db_admin: Option<&DbAdmin>) -> std::result::Result<(), Pro
 }
 
 /// `None` = the login works, otherwise the client's first error line.
-fn login_problem(admin: &AdminConn) -> Option<String> {
+pub(crate) fn login_problem(admin: &AdminConn) -> Option<String> {
     match db::CommandRunner::run(&db::SystemRunner, &admin.command("SELECT 1")) {
         Err(e) => Some(format!("could not run the database client: {e}")),
         Ok(out) if out.ok() => None,
@@ -549,10 +549,14 @@ fn clone_one(ctx: &Ctx, it: &CloneItem) -> Result<()> {
             c.resources.push(rel)
         }
     })?;
+    // GitHub throttling shows as a wait with the reason, not as a stuck install.
+    let waiting = |wait: std::time::Duration, n: u32| {
+        ctx.emit("build.resources", StepStatus::Running, format!("GitHub asked Kora to slow down: waiting {} s before trying {} again (try {n} of {})", wait.as_secs(), it.id, git::RATE_RETRIES), 0.0);
+    };
     let res = match (&it.fork, &it.commit) {
         (Some(fork), _) => git::clone_from_fork(&r, fork, &it.repo, &partial, Some(&it.branch)),
-        (None, Some(c)) => git::clone_pinned(&r, &it.repo, c, &partial),
-        (None, None) => git::clone_default_head(&r, &it.repo, &partial),
+        (None, Some(c)) => git::clone_pinned(&r, &it.repo, c, &partial, &waiting),
+        (None, None) => git::clone_default_head(&r, &it.repo, &partial, &waiting),
     };
     if let Err(e) = res {
         let _ = std::fs::remove_dir_all(&partial);

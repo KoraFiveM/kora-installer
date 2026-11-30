@@ -47,6 +47,8 @@ const messages = {
   'install.steps.coreWhatDependsAlways': 'The core and what it depends on are always installed. You choose the extras.',
   'install.steps.search': 'Search',
   'install.steps.countPicked': '{count} picked.',
+  'install.steps.conflictsWith': '{a} and {b} replace each other, so they cannot be installed together. Untick one of them first.',
+  'install.steps.neededByPick': 'Needed by something you picked, so it comes along.',
   'install.steps.whereShouldServerKeep': 'Where should the server keep its data?',
   'install.steps.databaseAdministratorLogin': 'Database administrator login',
   'install.steps.automatic': 'Automatic',

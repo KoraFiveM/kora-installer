@@ -11,7 +11,7 @@ import { ErrorNotice } from '@/components/ErrorNotice'
 import { Field } from '@/components/Field'
 import { GithubSignIn } from '@/components/GithubSignIn'
 import { useBrowseFolder } from '@/components/ServerLinks'
-import { GROUP_LABEL, groupResources } from '@/lib/catalog'
+import { conflictFor, GROUP_LABEL, groupResources, neededBy } from '@/lib/catalog'
 import { slug, validatePorts } from '@/lib/utils'
 import { dbLoginProblem, defaultVersions, dirBase, folderFor, runModePatch, type WizardForm } from './form'
 import type { PortsChecked } from './ports'
@@ -152,10 +152,26 @@ export function BuildStep({ f, set, advanced }: StepProps) {
 export function ResourcesStep({ f, set }: StepProps) {
   const cat = useQuery({ queryKey: ['catalog'], queryFn: api.catalog })
   const [query, setQuery] = useState('')
-  const groups = useMemo(() => groupResources((cat.data?.resources ?? []).filter((r) => r.group !== 'pre' && r.kind !== 'dependency' && (f.versions === 'latest' || !r.dev_only)), query), [cat.data, query, f.versions])
+  const groups = useMemo(() => groupResources((cat.data?.resources ?? []).filter((r) => r.kind !== 'dependency' && (f.versions === 'latest' || !r.dev_only)), query), [cat.data, query, f.versions])
   // Optional resources the catalog installs by default (e.g. kora_peds): ticked when the user starts picking, and still untickable.
   const defaultOn = useMemo(() => (cat.data?.resources ?? []).filter((r) => r.default_on && (f.versions === 'latest' || !r.dev_only)).map((r) => r.id), [cat.data, f.versions])
-  const toggle = (id: string) => set({ resourceIds: f.resourceIds.includes(id) ? f.resourceIds.filter((x) => x !== id) : [...f.resourceIds, id] })
+  const all = cat.data?.resources ?? []
+  // What the picks pull in (their dependsOn, transitively): ticked and locked while something needs it.
+  const needed = useMemo(() => neededBy(all, f.resourceIds), [all, f.resourceIds])
+  const [clash, setClash] = useState<string | null>(null)
+  const toggle = (id: string) => {
+    if (f.resourceIds.includes(id)) {
+      setClash(null)
+      return set({ resourceIds: f.resourceIds.filter((x) => x !== id) })
+    }
+    const other = conflictFor(all, f.resourceIds, id)
+    if (other) {
+      const mine = all.find((r) => r.id === id)
+      return setClash(t('install.steps.conflictsWith', { a: mine?.title ?? id, b: other.title ?? other.id }))
+    }
+    setClash(null)
+    set({ resourceIds: [...f.resourceIds, id] })
+  }
   return (
     <div className="space-y-4">
       <fieldset className="space-y-3">
@@ -170,10 +186,14 @@ export function ResourcesStep({ f, set }: StepProps) {
             {groups.map(([g, items]) => (
               <fieldset key={g} className="space-y-2">
                 <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t(GROUP_LABEL[g])}</legend>
-                {items.map((r) => <Checkbox key={r.id} label={r.title ?? r.id} hint={r.description} checked={f.resourceIds.includes(r.id)} onChange={() => toggle(r.id)} />)}
+                {items.map((r) => {
+                  const pulledIn = needed.has(r.id.toLowerCase().replace(/_/g, '-'))
+                  return <Checkbox key={r.id} label={r.title ?? r.id} hint={pulledIn ? t('install.steps.neededByPick') : r.description} checked={f.resourceIds.includes(r.id) || pulledIn} disabled={pulledIn} onChange={() => toggle(r.id)} />
+                })}
               </fieldset>
             ))}
           </div>
+          {clash && <p role="alert" className="text-sm text-danger-text">{clash}</p>}
           <p className="text-sm text-muted-foreground">{t('install.steps.countPicked', { count: f.resourceIds.length })}</p>
         </div>
       )}
