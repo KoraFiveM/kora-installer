@@ -1,3 +1,13 @@
+## Kora Installer v0.9.4
+
+Updating Kora on Linux now restarts what runs it.
+
+### Fixed
+- **Linux: after `kora self-update`, Kora's administrator service and Kora Panel run the new version.** Before, they kept the old program until the next reboot. After updating to 0.9.3, starting a server's background service then still failed with "Interactive authentication required". The update now restarts the administrator service a few seconds later. With `sudo kora self-update`, your panel restarts too. After the panel's own Update button, press "Restart now" as before.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Your servers keep working. **Updating from 0.9.3 or older on Linux:** the program doing this update is still the old one, so this time restart by hand afterwards: `sudo systemctl restart kora.service`, then `kora panel restart`. Later updates do it themselves.
+
 ## Kora Installer v0.9.3
 
 The server's background service starts from Kora Panel on Linux.

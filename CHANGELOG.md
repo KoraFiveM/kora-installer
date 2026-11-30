@@ -5,6 +5,16 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-11-30
+
+Updating Kora on Linux now restarts what runs it.
+
+### Fixed
+- **Linux: `kora self-update` left Kora's administrator service and Kora Panel on the old version.** It replaced the program, but the processes already running kept the old one until a reboot. After updating to 0.9.3, starting a server's background service still failed with "Interactive authentication required". Now, after replacing the program:
+  - the administrator service restarts a few seconds later. The restart is scheduled, so it also works when the panel's Update button asked for the update through that service.
+  - with `sudo kora self-update`, the panel of the account that ran sudo restarts too. After the panel's own Update button, the panel shows "Restart now" as before.
+  - without root, it says which command to run.
+
 ## [0.9.3] - 2026-11-30
 
 The server's background service starts from Kora Panel on Linux.

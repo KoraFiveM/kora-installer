@@ -5,6 +5,7 @@
 //! the release's `.sha256` BEFORE it is moved or executed, then swapped in atomically
 //! (see [`replace`]). Updates the installed app copy when one exists, otherwise the running file.
 
+pub mod after;
 pub mod cli;
 pub mod net;
 pub mod release;
