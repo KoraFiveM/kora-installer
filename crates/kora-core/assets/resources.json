@@ -425,7 +425,7 @@
           "commit": "5d0ce7cb3abd6ff138668a76c044f61cb8c65c30"
         }
       ],
-      "description": "Server-authoritative, export-driven crafting for qbcore2"
+      "description": "Server-authoritative, export-driven crafting for Kora"
     },
     {
       "id": "kora-customs",
@@ -455,7 +455,7 @@
           "commit": "a11e22afd9996375362fa0767fbd2c59c4604322"
         }
       ],
-      "description": "Self-service cosmetic vehicle customisation for the qbcore2 stack"
+      "description": "Self-service cosmetic vehicle customisation for the Kora stack"
     },
     {
       "id": "kora-dealership",
@@ -485,7 +485,7 @@
           "commit": "4634e2dc898a33adc14987a7891b69dcb342b335"
         }
       ],
-      "description": "Server-authoritative vehicle dealership for qbcore2"
+      "description": "Server-authoritative vehicle dealership for Kora"
     },
     {
       "id": "kora-dispatch",
@@ -707,7 +707,7 @@
           "commit": "77fe8547796986721e69e88d4c529a39e057e259"
         }
       ],
-      "description": "Player-owned vehicle garages for the qbcore2 framework stack"
+      "description": "Player-owned vehicle garages for the Kora framework stack"
     },
     {
       "id": "kora-hud",
@@ -1497,7 +1497,7 @@
           "commit": "9216d90ca981e490c4c610de7ac4319f405d3107"
         }
       ],
-      "description": "First-party voice resource (pma-voice parity) for the qbcore2 framework stack"
+      "description": "First-party voice resource (pma-voice parity) for the Kora framework stack"
     },
     {
       "id": "kora-weathersync",
