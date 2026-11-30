@@ -179,6 +179,8 @@ fn prepare(host: &dyn Host, me: &AccountId, is_root: bool, operation: &Op) -> Re
         // The backup job is a separate thing from the update task: its own ledger key, below.
         Op::BackupJobSet { dir, .. } | Op::HandOver { dir } => (false, StepId::Schedule, Some(dir), None),
         Op::BackupJobOff { dir } => (true, StepId::Schedule, Some(dir), None),
+        // The name comes from the folder's record (not the caller); the service key is checked strictly below.
+        Op::ServerControl { dir, .. } => (false, StepId::Service, Some(dir), None),
         _ => (false, StepId::Schedule, None, None),
     };
     if let Some(dir) = dir {
@@ -222,7 +224,9 @@ fn prepare(host: &dyn Host, me: &AccountId, is_root: bool, operation: &Op) -> Re
     op::check_context(operation, &host.own_version(), ports)?;
     if !p.keys.is_empty() && !is_root {
         let ledger = host.load_ledger().map_err(|e| Rejected(format!("Kora's service cannot read its ownership records: {e}")))?;
-        let undo = matches!(operation, Op::Step { undo: true, .. } | Op::ScheduleOff { .. } | Op::BackupJobOff { .. });
+        // Removing something, or using a server's service: only what the ledger records as the caller's
+        // (a service made by root or an older Kora is never started or stopped for a person through here).
+        let undo = matches!(operation, Op::Step { undo: true, .. } | Op::ScheduleOff { .. } | Op::BackupJobOff { .. } | Op::ServerControl { .. });
         ownership::allow(&ledger, &p.keys, me, undo)?;
     }
     Ok(p)
@@ -351,6 +355,48 @@ mod tests {
         let r = handle(&h2, &policy(), &caller(AccountId::uid(1001)), "admin-step", &s(&["undo", "--step", "system.service", "--dir", DIR]), &BTreeMap::new(), &never, &mut |_, _| {});
         assert!(matches!(&r, Reply::Refused(m) if m.0.contains("another account")), "{r:?}");
         assert!(h2.log.borrow()[0].contains("refused"));
+    }
+
+    #[test]
+    fn i_can_start_and_stop_only_the_server_service_made_for_me() {
+        let ctl = |h: &Fake, who: AccountId, verb: &str, run: Run<'_>| handle(h, &policy(), &caller(who), "server-control", &s(&[verb, DIR]), &BTreeMap::new(), run, &mut |_, _| {});
+        let seen = RefCell::new(Vec::<Vec<String>>::new());
+        let record = |spec: &RunSpec<'_>, _: Progress<'_>| {
+            seen.borrow_mut().push(spec.argv.to_vec());
+            Ok(Ran { code: 0, timed_out: false, data: None })
+        };
+        // Not in the ledger (made by root, or an older Kora): never through the service.
+        let h = fake();
+        let r = ctl(&h, me(), "start", &never);
+        assert!(matches!(&r, Reply::Refused(m) if m.0.contains("not show")), "{r:?}");
+        // Made for me: the child runs with the folder, and nothing about the ledger changes.
+        h.ledger.borrow_mut().record("service:kora-main".into(), "uid:1000");
+        for verb in ["start", "stop", "restart"] {
+            assert!(matches!(ctl(&h, me(), verb, &record), Reply::Ran(Ran { code: 0, .. })));
+        }
+        assert_eq!(seen.borrow().iter().map(|a| a.join(" ")).collect::<Vec<_>>(), [
+            format!("--no-elevate server-control start {DIR}"),
+            format!("--no-elevate server-control stop {DIR}"),
+            format!("--no-elevate server-control restart {DIR}"),
+        ]);
+        assert_eq!(h.ledger.borrow().owners.len(), 1);
+        assert!(h.log.borrow().last().unwrap().contains("uid:1000 (jo) | server restart | done"), "{:?}", h.log.borrow());
+        // Someone else allowed on the service: not my folder, and with a folder of their own, still my service.
+        assert!(matches!(ctl(&h, AccountId::uid(1001), "stop", &never), Reply::Refused(_)));
+        let mut h2 = fake();
+        h2.owner = Some(AccountId::uid(1001));
+        h2.ledger.borrow_mut().record("service:kora-main".into(), "uid:1000");
+        let r = ctl(&h2, AccountId::uid(1001), "stop", &never);
+        assert!(matches!(&r, Reply::Refused(m) if m.0.contains("another account")), "{r:?}");
+        // A folder handed to the server's own account (the usual Linux panel install) is mine through the ledger.
+        let mut h3 = fake();
+        h3.owner = Some(AccountId::uid(998));
+        h3.ledger.borrow_mut().record("service:kora-main".into(), "uid:1000");
+        assert!(matches!(ctl(&h3, me(), "start", &ok_run(None)), Reply::Ran(Ran { code: 0, .. })));
+        // A folder with no install record names no service.
+        let mut h4 = fake();
+        h4.record = None;
+        assert!(matches!(ctl(&h4, me(), "start", &never), Reply::Refused(_)));
     }
 
     #[test]

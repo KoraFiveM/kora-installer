@@ -140,6 +140,27 @@ assert_contains "the ledger says $A owns the service" "$(sudo cat /var/lib/kora/
 # which is what the undo reads.
 printf '%s\n' "$OUT" | sed -n 's/^DATA //p' | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["created"]))' | sudo -u $A tee "$SRVS/.kora/created.json" >/dev/null
 assert_contains "$A recorded the service in the folder" "$(cat "$SRVS/.kora/created.json")" "kora-smoke-svc.service"
+
+step "$A starts and stops that service through the administrator service, as the panel does after the install"
+# v0.9.2 and older ran `systemctl start` as the person, and systemd refused a system unit to a non-root account
+# ("Interactive authentication required"): the install ended with "Could not start the background service".
+set +e; DIRECT="$(as_user $A systemctl start kora-smoke-svc 2>&1)"; DCODE=$?; set -e; echo "$DIRECT"
+assert "plain systemctl as $A is still refused (what the panel hit)" test "$DCODE" -ne 0
+svc $A server-control start "$SRVS"
+assert_eq "start through the service succeeds" "0" "$CODE"
+assert_contains "the service reports success" "$OUT" "RESULT ok=true"
+assert "systemd started it" test "$(systemctl show -p ExecMainStartTimestampMonotonic --value kora-smoke-svc)" != 0
+svc $C server-control stop "$SRVS"
+assert_eq "$C (allowed) cannot stop $A's server" "3" "$CODE"
+svc $B server-control stop "$SRVS"
+assert_eq "$B (not allowed) cannot stop it" "3" "$CODE"
+svc $A server-control kill "$SRVS"
+assert_eq "only start, stop and restart" "3" "$CODE"
+svc $A server-control stop "$SRVS"
+assert_eq "stop through the service succeeds" "0" "$CODE"
+assert "it is stopped" bash -c '! systemctl is-active --quiet kora-smoke-svc'
+assert_matches "the audit log has the stop" "$(sudo cat /var/log/kora/audit.log)" "uid:$(id -u $A) \($A\) \| server stop \| done"
+
 svc $A admin-step undo --step system.service --dir "$SRVS" --name smoke-svc --game-port 31120 --txadmin-port 41120
 assert_eq "removing it again succeeds" "0" "$CODE"
 assert "the unit file is gone" test ! -e "$UNITS"

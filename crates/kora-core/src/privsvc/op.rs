@@ -21,7 +21,7 @@ const MAX_ENV_VALUE: usize = 2048;
 /// The only environment variables a request may set for the child.
 pub const SECRET_ENV: &[&str] = &["CFX_LICENSE_KEY", "KORA_DB_ADMIN_PASSWORD"];
 /// The wire verbs the service takes (what [`parse`] accepts at all).
-pub const VERBS: &[&str] = &["admin-step", "admin-db", "check", "tools", "schedule", "self-update", "backup-job", "hand-over", "audit-read"];
+pub const VERBS: &[&str] = &["admin-step", "admin-db", "check", "tools", "schedule", "self-update", "backup-job", "hand-over", "server-control", "audit-read"];
 /// Ports are opened only from here up.
 pub const FIRST_PORT: u16 = 1024;
 /// Never opened, even above 1023: remote administration and database ports.
@@ -138,6 +138,13 @@ pub enum Op {
     HandOver {
         dir: String,
     },
+    /// Start, stop or restart the background service of the server in `dir` (Linux: a system unit, which a person
+    /// cannot start without root). The service name comes from the folder's install record read on the service side,
+    /// and only a service the ledger shows as the caller's is touched.
+    ServerControl {
+        dir: String,
+        action: crate::service::ControlAction,
+    },
     /// Read the service's own audit log: the newest `lines` lines about the calling account (every account's when the caller
     /// administers the machine). Read-only: answered by the service itself, no child runs and nothing is changed.
     AuditRead {
@@ -164,6 +171,7 @@ impl Op {
             Op::BackupJobSet { .. } => "backup job set".into(),
             Op::BackupJobOff { .. } => "backup job off".into(),
             Op::HandOver { .. } => "hand over".into(),
+            Op::ServerControl { action, .. } => format!("server {}", control_word(*action)),
             Op::AuditRead { .. } => "audit read".into(),
             Op::InstallGit => "install git".into(),
             Op::UpdateApply { .. } => "update".into(),
@@ -175,7 +183,7 @@ impl Op {
         let mins = match self {
             Op::Step { step: StepId::PrepareDb, .. } | Op::DbServer(DbAction::Install) => 30,
             Op::Step { step: StepId::BuildDb, .. } => 10,
-            Op::Step { .. } | Op::ScheduleSet { .. } | Op::ScheduleOff { .. } | Op::BackupJobSet { .. } | Op::BackupJobOff { .. } => 3,
+            Op::Step { .. } | Op::ScheduleSet { .. } | Op::ScheduleOff { .. } | Op::BackupJobSet { .. } | Op::BackupJobOff { .. } | Op::ServerControl { .. } => 3,
             Op::HandOver { .. } => 30,
             Op::AuditRead { .. } => 1,
             Op::DbServer(DbAction::Start) | Op::StartDatabase => 5,
@@ -223,6 +231,7 @@ impl Op {
             }
             Op::BackupJobOff { dir } => v.extend([s("backup-job"), s("off"), dir.clone()]),
             Op::HandOver { dir } => v.extend([s("hand-over"), dir.clone()]),
+            Op::ServerControl { dir, action } => v.extend([s("server-control"), s(control_word(*action)), dir.clone()]),
             Op::AuditRead { lines } => v.extend([s("audit-read"), s("--lines"), lines.to_string()]),
             Op::InstallGit => v.extend([s("tools"), s("install"), s("git")]),
             Op::UpdateApply { version } => {
@@ -238,9 +247,19 @@ impl Op {
     /// The server folder this operation works on, if any (the service checks it on its side).
     pub fn dir(&self) -> Option<&str> {
         match self {
-            Op::Step { dir, .. } | Op::ScheduleSet { dir, .. } | Op::ScheduleOff { dir } | Op::BackupJobSet { dir, .. } | Op::BackupJobOff { dir } | Op::HandOver { dir } => Some(dir),
+            Op::Step { dir, .. } | Op::ScheduleSet { dir, .. } | Op::ScheduleOff { dir } | Op::BackupJobSet { dir, .. } | Op::BackupJobOff { dir } | Op::HandOver { dir } | Op::ServerControl { dir, .. } => Some(dir),
             _ => None,
         }
+    }
+}
+
+/// The wire word of a start / stop / restart.
+pub fn control_word(a: crate::service::ControlAction) -> &'static str {
+    use crate::service::ControlAction as C;
+    match a {
+        C::Start => "start",
+        C::Stop => "stop",
+        C::Restart => "restart",
     }
 }
 
@@ -336,6 +355,19 @@ pub fn parse(verb: &str, args: &[String], env: &BTreeMap<String, String>) -> Res
             (Some(d), true) if dir_shape_ok(d) => Op::HandOver { dir: d.to_string() },
             _ => return no("The Kora service needs the server's full folder path."),
         },
+        "server-control" => {
+            use crate::service::ControlAction as C;
+            let action = match w.next() {
+                Some("start") => C::Start,
+                Some("stop") => C::Stop,
+                Some("restart") => C::Restart,
+                _ => return no("The Kora service only starts, stops or restarts a server."),
+            };
+            match (w.next(), w.done()) {
+                (Some(d), true) if dir_shape_ok(d) => Op::ServerControl { dir: d.to_string(), action },
+                _ => return no("The Kora service needs the server's full folder path."),
+            }
+        }
         "audit-read" => {
             let mut lines = 200u16;
             while !w.done() {
@@ -707,5 +739,20 @@ mod tests {
         let op = Op::AuditRead { lines: 77 };
         assert_eq!(parse("audit-read", &op.child_args()[2..], &BTreeMap::new()), Ok(op.clone()));
         assert_eq!((op.label().as_str(), op.dir()), ("audit read", None));
+    }
+
+    #[test]
+    fn starting_a_server_takes_only_a_verb_and_a_full_folder_path() {
+        use crate::service::ControlAction as C;
+        for (w, a) in [("start", C::Start), ("stop", C::Stop), ("restart", C::Restart)] {
+            let op = Op::ServerControl { dir: DIR.into(), action: a };
+            assert_eq!(p("server-control", &[w, DIR]), Ok(op.clone()));
+            assert_eq!(op.child_args(), ["--no-elevate", "server-control", w, DIR]);
+            assert_eq!(parse("server-control", &op.child_args()[2..], &BTreeMap::new()), Ok(op.clone()));
+            assert_eq!((op.label(), op.dir()), (format!("server {w}"), Some(DIR)));
+        }
+        for args in [vec![], vec!["start"], vec![DIR], vec!["enable", DIR], vec!["kill", DIR], vec!["start", "relative"], vec!["start", "/a/../b"], vec!["start", DIR, "--now"], vec!["start", "kora-main"]] {
+            assert!(p("server-control", &args).is_err(), "{args:?}");
+        }
     }
 }

@@ -414,6 +414,8 @@ mod tests {
             Op::BackupJobSet { dir: "/srv/a".into(), when: When::Weekly { day: "sun", hour: 4, minute: 0 } },
             Op::BackupJobOff { dir: "/srv/a".into() },
             Op::HandOver { dir: "/srv/a".into() },
+            Op::ServerControl { dir: "/srv/a".into(), action: kora_core::service::ControlAction::Start },
+            Op::ServerControl { dir: "/srv/a".into(), action: kora_core::service::ControlAction::Restart },
             Op::InstallGit,
             Op::UpdateApply { version: None },
             Op::UpdateApply { version: Some("v99.0.0".into()) },
@@ -438,6 +440,7 @@ mod tests {
                 }
                 (Op::BackupJobOff { dir }, Some(Command::BackupJob { cmd: BackupJobCmd::Off { dir: d } })) => d == std::path::Path::new(dir),
                 (Op::HandOver { dir }, Some(Command::HandOver(a))) => a.dir == std::path::Path::new(dir),
+                (Op::ServerControl { dir, action }, Some(Command::ServerControl(a))) => a.dir == std::path::Path::new(dir) && a.action == kora_core::privsvc::op::control_word(*action),
                 (Op::InstallGit, Some(Command::Tools { cmd: ToolsCmd::Install { tool: Some(t) } })) => t == "git",
                 (Op::UpdateApply { version }, Some(Command::SelfUpdate { yes, version: v, .. })) => yes && v == *version,
                 _ => false,

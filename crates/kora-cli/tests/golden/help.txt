@@ -3083,6 +3083,27 @@ Options:
   -h, --help
           Print help
 
+===== kora server-control =====
+Start, stop or restart a server's background service as root, run by Kora's administrator service
+
+Usage: kora server-control [OPTIONS] <ACTION> <DIR>
+
+Arguments:
+  <ACTION>
+          start, stop or restart
+          
+          [possible values: start, stop, restart]
+
+  <DIR>
+          The server's full folder
+
+Options:
+      --no-elevate
+          Do not ask Windows/sudo for administrator permission (for developers and CI)
+
+  -h, --help
+          Print help
+
 ===== kora desktop =====
 What the Kora desktop app (tray icon and window) asks of kora. Run by the app, never by a person
 
