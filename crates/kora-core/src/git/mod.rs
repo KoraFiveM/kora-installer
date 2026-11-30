@@ -1013,7 +1013,7 @@ impl CommandRunner for CountingRunner<'_> {
 enum SyncStep {
     Done(SyncOutcome),
     /// Throttled; what GitHub said (it may name a wait).
-    RateLimited(String),
+    RateLimited,
 }
 
 fn compare_fork(r: &dyn CommandRunner, fork: &str, upstream: &str, branch: &str) -> Result<std::result::Result<ForkSync, ()>> {
@@ -1042,7 +1042,7 @@ fn sync_step(r: &dyn CommandRunner, fork: &str, upstream: &str, branch: &str) ->
     check("branch", valid_ref(branch), branch)?;
     let state = match compare_fork(r, fork, upstream, branch)? {
         Ok(s) => s,
-        Err(()) => return Ok(SyncStep::RateLimited(String::new())),
+        Err(()) => return Ok(SyncStep::RateLimited),
     };
     let behind = match state {
         ForkSync::UpToDate => return Ok(SyncStep::Done(SyncOutcome::UpToDate)),
@@ -1056,7 +1056,7 @@ fn sync_step(r: &dyn CommandRunner, fork: &str, upstream: &str, branch: &str) ->
         return Ok(SyncStep::Done(SyncOutcome::Synced { commits: behind }));
     }
     if is_rate_limited(&o.stderr) {
-        return Ok(SyncStep::RateLimited(o.stderr));
+        return Ok(SyncStep::RateLimited);
     }
     let low = o.stderr.to_ascii_lowercase();
     if low.contains("diverg") || low.contains("--force") || low.contains("conflict") || low.contains("not a fast-forward") {
@@ -1077,7 +1077,7 @@ pub fn sync_fork_retrying(r: &dyn CommandRunner, fork: &str, upstream: &str, bra
     loop {
         match sync_step(r, fork, upstream, branch)? {
             SyncStep::Done(o) => return Ok(Some(o)),
-            SyncStep::RateLimited(why) => {
+            SyncStep::RateLimited => {
                 if attempt >= RATE_RETRIES {
                     return Ok(None);
                 }

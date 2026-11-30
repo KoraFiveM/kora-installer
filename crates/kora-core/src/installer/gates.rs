@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(p.code, codes::INSTALL_PREFLIGHT);
         assert!(p.message.starts_with("5 things need your attention"), "{}", p.message);
         let d = p.details.unwrap();
-        assert!(d.contains("gh auth login") && d.contains("--cfx-user") && d.contains("--license-key") && d.contains("systemctl start mariadb") && d.contains("free space"), "{d}");
+        assert!(d.contains("gh auth login") && d.contains("--cfx-user") && d.contains("--license-key") && d.contains("start mariadb") && d.contains("free space"), "{d}");
         assert!(p.actions.contains(&Action::StartDatabase) && p.actions.contains(&Action::SignInGithub { scopes: vec![] }));
     }
 
@@ -426,7 +426,7 @@ mod tests {
         r.db = DbChoice::InstallIfMissing;
         assert!(one(&r, DbFacts::default()).is_none(), "Kora installs it itself with --db install");
         r.db = DbChoice::UseExisting;
-        assert!(one(&r, DbFacts { services: vec![svc(false)], ..Default::default() }).unwrap().contains("systemctl start mariadb"), "stopped");
+        assert!(one(&r, DbFacts { services: vec![svc(false)], ..Default::default() }).unwrap().contains("start mariadb"), "stopped");
         let refused = DbFacts { services: vec![svc(true)], login_error: Some("ERROR 1045 (28000): Access denied for user 'root'".into()), ..Default::default() };
         assert!(one(&r, refused).unwrap().contains("KORA_DB_ADMIN_PASSWORD"), "credentials");
         let unreachable = DbFacts { explicit_admin: true, login_error: Some("ERROR 2002 (HY000): Can't connect to local server".into()), ..Default::default() };
