@@ -12,6 +12,11 @@ yanked = "deny"
 # Every exception below is narrow (one advisory id, one crate), says why it does not apply to Kora, and says what ends it.
 # None of them is a vulnerability that Kora's own use can reach.
 ignore = [
+  # curve25519-dalek 4.1.3 reaches us only through age -> x25519-dalek (age's X25519 recipient type). The AVX-512 bug
+  # needs a NIGHTLY compiler for 4.x (runtime AVX-512 selection only exists there); every Kora build and release uses
+  # stable. Kora also encrypts backups with a passphrase only (age::scrypt), so no X25519 scalar multiplication runs.
+  # Fixed only in 5.1.0, which age 0.12 cannot use. Ends when age moves to curve25519-dalek >= 5.1.
+  { id = "RUSTSEC-2026-0620", reason = "4.x is affected only on nightly builds; Kora builds on stable and uses passphrase-only age" },
   # UNMAINTAINED notice only, no vulnerability. basic-toml is a BUILD-TIME dependency of age's translation macros
   # (age -> i18n-embed-fl -> i18n-config, a proc-macro that reads age's own bundled .ftl files while compiling); no
   # shipped code runs it. Ends when age drops or updates i18n-config.
