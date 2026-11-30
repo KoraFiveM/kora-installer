@@ -106,6 +106,10 @@ pub fn run(o: &Options) -> i32 {
             if running != target.exe && target.app_copy {
                 println!("(This copy, {}, was not changed; the installed app copy was.)", running.display());
             }
+            // Linux: processes already running keep the old program until they restart.
+            for l in after::run(&a.target) {
+                println!("{l}");
+            }
             0
         }
         Err(e) => fail(format!("{e}")),
