@@ -330,16 +330,21 @@ pub fn service_name_of(name: &str) -> Result<String> {
 fn service_for(name: &str) -> Result<crate::service::ManagedServer> {
     let reg = Registry::load().map_err(|e| e.lead("cannot read the server registry"))?;
     let entry = reg.find(name).ok_or_else(|| Problem::generic(format!("no registered server named '{name}'")))?;
-    // Control verbs only use the service name; the other fields satisfy validation.
-    Ok(crate::service::ManagedServer {
-        name: super::slug(&entry.name),
-        dir: entry.dir.to_string_lossy().into_owned(),
+    Ok(managed(&entry.name, &entry.dir))
+}
+
+/// The service of the server called `name` in `dir`. Control verbs only use the service name; the other fields
+/// satisfy validation.
+fn managed(name: &str, dir: &Path) -> crate::service::ManagedServer {
+    crate::service::ManagedServer {
+        name: super::slug(name),
+        dir: dir.to_string_lossy().into_owned(),
         start_command: vec!["kora".into()],
         user: "kora".into(),
         env_file: None,
         kora_exe: std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "kora".into()),
         windows_run_as: None,
-    })
+    }
 }
 
 /// The container-mode target of a registered server (`None`: it runs as a service or by hand).
@@ -373,14 +378,87 @@ pub fn service_control(name: &str, action: crate::service::ControlAction) -> Res
         return Err(Problem::generic(format!("'{name}' has no background service. Install with --service (as administrator), or run `kora service-host {name}` in a terminal.")));
     }
     let server = service_for(name)?;
+    // Linux: the server's service is a system unit, which only root may start or stop (systemd answers a person
+    // with "Interactive authentication required"). The administrator service does it for the person it was made for.
+    let refused = if crate::service::Platform::current() == crate::service::Platform::Linux && !crate::elevate::is_elevated() {
+        match through_admin_service(Path::new(&server.dir), action) {
+            Via::Done => return Ok(()),
+            Via::Failed(p) => return Err(p),
+            Via::NotThere => None,
+            Via::Refused(why) => Some(why),
+        }
+    } else {
+        None
+    };
+    control_directly(&server, action).map_err(|p| match &refused {
+        Some(why) => p.and_say(&format!("Kora's administrator service did not do it either: {why}")),
+        None if crate::service::Platform::current() == crate::service::Platform::Linux && !crate::elevate::is_elevated() => p.and_say(&format!(
+            "Starting and stopping a background service needs administrator rights on Linux: install Kora's administrator service (`sudo kora service install`), or run `sudo systemctl {} {}`.",
+            crate::privsvc::op::control_word(action),
+            server.service_name()
+        )),
+        None => p,
+    })
+}
+
+/// `kora server-control`, run by the administrator service as root: start / stop / restart the service of the
+/// server in `dir`, named by the folder's own install record (the person's server list is never opened here).
+pub fn service_control_dir(dir: &Path, action: crate::service::ControlAction) -> Result<()> {
+    let req = super::load_request_from(dir).ok_or_else(|| Problem::generic(format!("{} has no Kora install record", dir.display())))?;
+    let server = managed(&req.name, dir);
+    let rn = crate::service::SystemRunner;
+    let state = crate::service::ServiceManager::new(crate::service::Platform::current(), &rn).status(&server).map_err(|e| Problem::generic(e.to_string()))?;
+    if state == crate::service::ServiceState::NotInstalled {
+        return Err(Problem::generic(format!("'{}' has no background service", req.name)));
+    }
+    control_directly(&server, action)
+}
+
+fn control_directly(server: &crate::service::ManagedServer, action: crate::service::ControlAction) -> Result<()> {
     let rn = crate::service::SystemRunner;
     let m = crate::service::ServiceManager::new(crate::service::Platform::current(), &rn);
     match action {
-        crate::service::ControlAction::Start => m.start(&server),
-        crate::service::ControlAction::Stop => m.stop(&server),
-        crate::service::ControlAction::Restart => m.restart(&server),
+        crate::service::ControlAction::Start => m.start(server),
+        crate::service::ControlAction::Stop => m.stop(server),
+        crate::service::ControlAction::Restart => m.restart(server),
     }
     .map_err(|e| Problem::generic(e.to_string()))
+}
+
+/// How asking the administrator service went.
+#[derive(Debug)]
+enum Via {
+    Done,
+    /// It ran and the start / stop failed: the answer to give.
+    Failed(Problem),
+    /// Not installed, or not serving this account: try systemctl directly.
+    NotThere,
+    /// It would not do it (the service is not recorded as this person's): try directly, then say why.
+    Refused(String),
+}
+
+fn through_admin_service(dir: &Path, action: crate::service::ControlAction) -> Via {
+    use crate::privsvc::client;
+    if client::availability() != crate::privsvc::problems::Availability::Ready {
+        return Via::NotThere;
+    }
+    let mut last = String::new();
+    let args = [crate::privsvc::op::control_word(action).to_string(), dir.to_string_lossy().into_owned()];
+    match client::call("server-control", &args, &[], &mut |l| {
+        if !l.trim().is_empty() {
+            last = l.trim().to_string();
+        }
+    }) {
+        Ok(a) if a.ok => Via::Done,
+        Ok(a) => Via::Failed(Problem::generic(a.message.filter(|m| !m.trim().is_empty()).unwrap_or(if last.is_empty() {
+            format!("the background service could not {}", crate::privsvc::op::control_word(action))
+        } else {
+            last
+        }))),
+        Err(client::ClientError::Refused(why)) => Via::Refused(why),
+        Err(client::ClientError::Unavailable(_)) => Via::NotThere,
+        Err(client::ClientError::Broken(m)) => Via::Refused(m),
+    }
 }
 
 #[cfg(test)]

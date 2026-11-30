@@ -39,6 +39,36 @@ pub(crate) struct HandOverArgs {
     pub dir: PathBuf,
 }
 
+#[derive(Args, Debug)]
+pub(crate) struct ServerControlArgs {
+    /// start, stop or restart.
+    #[arg(value_parser = ["start", "stop", "restart"])]
+    pub action: String,
+    /// The server's full folder.
+    pub dir: PathBuf,
+}
+
+/// Start, stop or restart the background service of the server in a folder, as root (run by Kora's
+/// administrator service for the person the service was made for; `kora start <server>` asks it).
+pub(crate) fn server_control(a: ServerControlArgs) -> i32 {
+    use kora_core::service::ControlAction as C;
+    if !kora_core::elevate::is_elevated() {
+        return fail("this starts or stops a system service, which needs administrator rights. Use `kora start <server>` (or stop / restart): it asks Kora's administrator service.");
+    }
+    let action = match a.action.as_str() {
+        "start" => C::Start,
+        "stop" => C::Stop,
+        _ => C::Restart,
+    };
+    match kora_core::installer::host::service_control_dir(&a.dir, action) {
+        Ok(()) => {
+            println!("Done: {} the background service of {}.", a.action, a.dir.display());
+            0
+        }
+        Err(e) => fail(e.one_line()),
+    }
+}
+
 fn fail(m: impl std::fmt::Display) -> i32 {
     eprintln!("error: {m}");
     1
@@ -129,6 +159,7 @@ mod tests {
     fn neither_asks_for_administrator_rights_by_relaunching() {
         assert_eq!(kind(&["backup-job", "off", "/srv/a"]), kora_core::elevate::CmdKind::Other);
         assert_eq!(kind(&["hand-over", "/srv/a"]), kora_core::elevate::CmdKind::Other);
+        assert_eq!(kind(&["server-control", "start", "/srv/a"]), kora_core::elevate::CmdKind::Other);
     }
 
     #[test]
