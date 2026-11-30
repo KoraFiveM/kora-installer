@@ -1,3 +1,13 @@
+## Kora Installer v0.9.3
+
+The server's background service starts from Kora Panel on Linux.
+
+### Fixed
+- **Linux: the background service now starts after an install from Kora Panel.** The install said "Your server is installed", then `Could not start the background service: ... Interactive authentication required`. The panel's Start, Stop and Restart buttons failed the same way. Only root may start a system service on Linux, and the panel asked as you. Kora's administrator service now starts, stops and restarts a server's service for the account it was made for, and refuses everyone else. After updating, press Start.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). The administrator service is updated with Kora. Your servers keep working. `kora panel restart` loads the new version of the background panel.
+
 ## Kora Installer v0.9.2
 
 Installing a server with its background service from Kora Panel works on Linux again.

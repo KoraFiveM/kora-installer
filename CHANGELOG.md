@@ -5,6 +5,10 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-11-30
+
+The server's background service starts from Kora Panel on Linux.
+
 ### Fixed
 - **Linux, Kora Panel with the administrator service:** after installing a server with its background service, the panel said "Your server is installed" and then ``Could not start the background service: command `systemctl start kora-<name>` failed (... Interactive authentication required ...)``. Start, Stop and Restart failed the same way. The panel ran `systemctl` as you, and systemd lets only root start a system service. The administrator service now starts, stops and restarts the service for the account it was made for, and refuses everyone else. Both the panel and the administrator service must be updated, then press Start.
 
