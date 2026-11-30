@@ -1369,7 +1369,8 @@ impl InstallStep {
     fn service(&self) -> Result<String> {
         if self.helper().is_some() {
             let r = self.via_helper(false, "system.service")?;
-            if r.grants_left {
+            // Windows only: an older administrator service also said so on Linux, where icacls.exe does not exist.
+            if r.grants_left && svc_platform() == SvcPlatform::Windows {
                 // The opt-in helper registers the service but never changes permissions inside a
                 // folder the person controls: the folder's owner (this process) grants them.
                 let ctx = &*self.ctx;

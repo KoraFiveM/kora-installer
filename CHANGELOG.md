@@ -5,6 +5,9 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Linux, installing from Kora Panel with the administrator service:** "Register the background service" failed with ``command `icacls.exe /home/... /grant NT SERVICE\kora-<name>:(OI)(CI)M` failed (No such file or directory)``. After registering the service, the panel ran the Windows step that lets the service account into the server folder, on every system. It now runs on Windows only. Press "Try this step again" after updating.
+
 ## [0.9.1] - 2026-11-30
 
 Console windows no longer flash up while Kora runs on Windows, and servers using the `[pre]` folder start their framework first.
