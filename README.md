@@ -179,6 +179,27 @@ built with the UI. See [web/README.md](web/README.md) for UI development (a mock
 
 The CLI and the panel both reach the engine through one shared interface (`kora_core::api`), so they cannot drift apart.
 
+### The txAdmin recipe
+
+[KoraFiveM/txAdminRecipe](https://github.com/KoraFiveM/txAdminRecipe) is the only source of what a Kora server is made of. The installer reads four files from it, all at the commit named by `RECIPE_REF` in `crates/kora-core/src/recipe/mod.rs`:
+
+| File | Used for |
+|---|---|
+| `recipe.yaml` | the resource list, titles, dependencies and release pins (`# @kora` blocks; commented blocks are the optional ones) |
+| `server.cfg` | the server's `server.cfg`, with the placeholders filled in; commented `ensure` lines are switched on for installed folders, commented `add_filesystem_permission` lines for installed resources |
+| `permissions.cfg` | the server's `permissions.cfg`, with `{{addPrincipalsMaster}}` filled in |
+| `kora.sql` | creates the new database |
+
+A copy of the four files at that commit is built in (`crates/kora-core/assets/recipe/`) and used only when GitHub cannot be reached. To move to a newer recipe:
+
+```sh
+scripts/update-recipe-snapshot.sh main        # or a tag or a commit: writes RECIPE_REF and the copy
+cargo test -p kora-core recipe txadmin
+git add -A && git commit
+```
+
+`scripts/update-recipe-snapshot.sh --check` fails when the copy differs from the pinned commit (CI runs it). `KORA_RECIPE_REF=<ref>` reads another ref for one run, without the offline copy. Do not add resources, `server.cfg` lines or ACEs to this repository: change the recipe.
+
 ```sh
 cargo test --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -201,7 +222,7 @@ gh attestation verify kora-linux-x86_64 --repo KoraFiveM/kora-installer
 
 Details: [CODE_SIGNING.md](CODE_SIGNING.md).
 
-- **Privacy:** Kora contacts nothing unless you ask it to: GitHub releases (self-update), the public txAdmin recipe (the resource list and release pins), runtime.fivem.net (FXServer downloads) and GitHub through `gh` (development mode forks). Development mode needs Git and the GitHub CLI: if they are not on the computer Kora downloads its own copies (MinGit and `gh`) from the official GitHub releases when you press *Install it for me* (or during the install), verified against checksums pinned in the source, into its own folder, with no administrator rights (see the System check in [docs/panel.md](docs/panel.md#the-system-check)).
+- **Privacy:** Kora contacts nothing unless you ask it to: GitHub releases (self-update), the public txAdmin recipe (the resource list, release pins, `server.cfg`, `permissions.cfg` and `kora.sql`, read from one pinned commit), runtime.fivem.net (FXServer downloads) and GitHub through `gh` (development mode forks). Development mode needs Git and the GitHub CLI: if they are not on the computer Kora downloads its own copies (MinGit and `gh`) from the official GitHub releases when you press *Install it for me* (or during the install), verified against checksums pinned in the source, into its own folder, with no administrator rights (see the System check in [docs/panel.md](docs/panel.md#the-system-check)).
 
 ## License
 
