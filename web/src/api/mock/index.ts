@@ -59,7 +59,7 @@ function init(name: ScenarioName) {
   snapshots = seedSnapshots()
   consoleEnabled = {}
   for (const s of servers) {
-    installed[s.name] = [...(INSTALLED[s.name] ?? ['oxmysql', 'ox_lib', 'kora_core', 'chat'])]
+    installed[s.name] = [...(INSTALLED[s.name] ?? ['oxmysql', 'kora_core', 'chat'])]
     snapshots[s.name] ??= []
     consoleEnabled[s.name] = beh.trouble ? false : name === 'fleet' ? s.status === 'running' : s.name === 'kora-live'
   }
@@ -393,7 +393,7 @@ async function runInstall(req: T.InstallRequest, emit: (e: unknown) => void, job
   }
   prefs.savedInstall = null
   servers.push({ name: req.name, dir: req.dir, mode: compatMode(req), source: req.source ?? (req.mode === 'development' ? 'fork' : 'clone'), versions: req.versions ?? (req.mode === 'development' ? 'latest' : 'released'), ports: req.ports, created_unix: Math.floor(Date.now() / 1000), status: req.start ? 'running' : 'stopped', badge: { kind: 'up_to_date' }, managed: true, connect: null, ...(req.run_mode === 'container' ? { run_mode: 'container' as const, run_label: 'in a container (podman, rootless)' } : {}) })
-  installed[req.name] = ['oxmysql', 'ox_lib', 'kora_core']
+  installed[req.name] = ['oxmysql', 'kora_core']
   return {
     dir: req.dir,
     connect: `${location.hostname}:${req.ports.game}`,
