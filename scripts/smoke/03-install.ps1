@@ -2,7 +2,7 @@
 $kora = Get-KoraExe
 $srv = 'C:\kora-smoke\srv'
 $fakeKey = 'cfxk_FAKEFAKEFAKEFAKEFAKE_smoke'
-$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-catalog.json").Path
+$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-recipe/recipe.yaml").Path
 $env:CFX_LICENSE_KEY = $fakeKey
 
 $r = Invoke-Native $kora @('install', '--cfx-identifier', 'fivem:1', '--source', 'clone', '--versions', 'released', '--name', 'smoke', '--dir', $srv, '--game-port', '31120', '--txadmin-port', '41120', '--db', 'skip', '-y')
@@ -10,11 +10,9 @@ Show 'kora install (production, no service)' $r
 Assert-That ($r.Code -eq 0) 'kora install exits 0'
 Assert-That ($r.Output -notmatch [regex]::Escape($fakeKey)) 'the license key is never printed'
 
-foreach ($lib in 'kora_lib', 'kora_sql', 'kora_core') {
-    Assert-That (Test-Path -LiteralPath "$srv\resources\[pre]\$lib") "resource $lib cloned under resources\[pre]"
+foreach ($lib in 'kora_theme', 'kora_lib', 'kora_sql', 'kora_core') {
+    Assert-That (Test-Path -LiteralPath "$srv\resources\[kora]\$lib") "resource $lib cloned under resources\[kora]"
 }
-Assert-That (Test-Path -LiteralPath "$srv\resources\[standalone]\kora_theme") 'the kora_theme dependency (pulled in by kora_lib) is present'
-Assert-That (Test-Path -LiteralPath "$srv\resources\[cfx-default]") 'the cfx-default dependency is present'
 $fx = Get-ChildItem "$srv\artifacts" -Recurse -Filter FXServer.exe | Select-Object -First 1
 Assert-That ($null -ne $fx) 'the Windows FXServer.exe artifact was extracted'
 foreach ($f in 'server.cfg', 'permissions.cfg', 'secrets.cfg', 'kora-server.json', '.kora\created.json', 'txData\default') {

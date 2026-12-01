@@ -1,0 +1,104 @@
+# =============================================================================
+# Smoke-test fixture: the bootstrap section and the four framework blocks of the bundled
+# recipe snapshot (crates/kora-core/assets/recipe). Regenerate with scripts/smoke/make-fixture.sh.
+# Kora Framework | txAdmin recipe (hand-authored; this file is the source of truth
+# for which resources make up a Kora server)
+#
+# Resource blocks carry `# @kora` metadata. The installer, the dev stack and the
+# validator (scripts/validate_recipe.py) all read it. Format: see README.md.
+#
+# To enable an optional/dev resource in txAdmin: remove the leading "# " from
+# every line of its block (the `# @kora` lines stay comments), keep the order.
+# =============================================================================
+$engine: 3
+$onesync: 'on'
+name: Kora Framework
+version: 1.0.0
+author: KoraFiveM
+description: Official txAdmin recipe for Kora Framework.
+tasks:
+# ---- bootstrap: server.cfg, permissions.cfg and the database -----------------
+- action: download_github
+  src: https://github.com/KoraFiveM/txAdminRecipe
+  ref: main
+  dest: ./tmp/kora-recipe
+- action: move_path
+  src: ./tmp/kora-recipe/server.cfg
+  dest: ./server.cfg
+- action: move_path
+  src: ./tmp/kora-recipe/permissions.cfg
+  dest: ./permissions.cfg
+- action: connect_database
+- action: move_path
+  src: ./tmp/kora-recipe/kora.sql
+  dest: ./kora.sql
+- action: replace_string
+  file: ./kora.sql
+  search: KORA_DATABASE_NAME
+  replace: '{{dbName}}'
+- action: query_database
+  file: ./kora.sql
+
+# @kora id: kora-theme
+# @kora kind: core
+# @kora group: standalone
+# @kora description: Shared design system for browser interfaces.
+# @kora docsPath: .workspace/docs
+# @kora entryPage: index
+# @kora release: 0.2.2 v0.2.2 d64c75e3a379da4f0512b47821177ed39dc60c96 docsPath=docs entryPage=index
+# @kora release: 0.2.1 v0.2.1 db3616615a3cb5261fd4ee101a4db85542bbbd7e docsPath=docs entryPage=index
+# @kora release: 0.2.0 v0.2.0 4461f33139889e54f3970476dac401edcb6dc5cc docsPath=docs entryPage=index
+# @kora release: 0.1.0 v0.1.0 313e04b95676f66486c5e20700cf9c8f75bfadd4 docsPath=README.md
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_theme
+  ref: main
+  dest: ./resources/[kora]/kora_theme
+
+# @kora id: kora-lib
+# @kora kind: core
+# @kora group: framework
+# @kora dependsOn: [kora-theme]
+# @kora description: Shared utility library for Kora resources.
+# @kora docsPath: .workspace/docs
+# @kora entryPage: index
+# @kora release: 0.2.2 v0.2.2 c5c87fbd83198b9f55d40ca8feb8e8b13f3e3bca docsPath=docs entryPage=index
+# @kora release: 0.2.1 v0.2.1 6e5dd02ce6dab6cf7380336d7e6a91b1ed2fd126 docsPath=docs entryPage=index
+# @kora release: 0.2.0 v0.2.0 66ef017668adef3f55448d33cfc371df67ef9830 docsPath=docs entryPage=index
+# @kora release: 0.1.0 v0.1.0 66cc457a220a4b593ab4ac8ae2d17ed8ce9c6882 docsPath=docs
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_lib
+  ref: main
+  dest: ./resources/[kora]/kora_lib
+
+# @kora id: kora-sql
+# @kora kind: core
+# @kora group: framework
+# @kora dependsOn: [kora-lib]
+# @kora description: Database access for Kora resources. Creates its tables on first start.
+# @kora docsPath: .workspace/docs
+# @kora entryPage: index
+# @kora release: 0.2.2 v0.2.2 ccddad9d6650cde25cd542d48226bd58196038b0 docsPath=docs entryPage=index
+# @kora release: 0.2.1 v0.2.1 0ab7487c5e76fb25b494f3d26250872e30e6e76f docsPath=docs entryPage=index
+# @kora release: 0.2.0 v0.2.0 c2a75efe5ccea9e305d5a91e97bf058211bab23c docsPath=docs entryPage=index
+# @kora release: 0.1.0 v0.1.0 919482b1489788fa188ce2388083de2305cb1f9a docsPath=docs
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_sql
+  ref: main
+  dest: ./resources/[kora]/kora_sql
+
+# @kora id: kora-core
+# @kora kind: core
+# @kora group: framework
+# @kora dependsOn: [kora-lib, kora-sql]
+# @kora description: Core framework for Kora resources and player services.
+# @kora docsPath: .workspace/docs
+# @kora entryPage: index
+# @kora release: 0.2.2 v0.2.2 4e885e91baf448e0f4de9bb945b5787ed503a3b8 docsPath=docs entryPage=index
+# @kora release: 0.2.1 v0.2.1 0089df7fe7609223c795829fe0e658271a6988f9 docsPath=docs entryPage=index
+# @kora release: 0.2.0 v0.2.0 6d79ebed6cd06083a7d84313086fa95800783ebb docsPath=docs entryPage=index
+# @kora release: 0.1.1 v0.1.1 a4016183ac0993e051abc2bdfcea6c8477990182 docsPath=docs
+# @kora release: 0.1.0 v0.1.0 596337f88425c0cf6ce56fa5316b2bbbafd937e7 docsPath=docs
+- action: download_github
+  src: https://github.com/KoraFiveM/kora_core
+  ref: main
+  dest: ./resources/[kora]/kora_core

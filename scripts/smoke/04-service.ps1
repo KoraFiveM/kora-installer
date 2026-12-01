@@ -3,7 +3,7 @@ $kora = Get-KoraExe
 $srv = 'C:\kora-smoke\srv'
 $svc = 'kora-smoke'
 $fakeKey = 'cfxk_FAKEFAKEFAKEFAKEFAKE_smoke'
-$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-catalog.json").Path
+$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-recipe/recipe.yaml").Path
 $env:CFX_LICENSE_KEY = $fakeKey
 
 function Get-SvcState { $o = (& sc.exe query $svc | Out-String); if ($o -match 'STATE\s+:\s+\d+\s+(\w+)') { $Matches[1] } elseif ($o -match '1060') { 'GONE' } else { "UNKNOWN: $o" } }
