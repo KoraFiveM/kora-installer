@@ -23,7 +23,7 @@ pub mod render;
 /// The txAdminRecipe commit the installer reads `recipe.yaml`, `server.cfg`, `permissions.cfg` and `kora.sql` from.
 /// Always a full commit hash. Change it with `scripts/update-recipe-snapshot.sh <ref>`, which also refreshes the
 /// bundled copy in `assets/recipe/`.
-pub const RECIPE_REF: &str = "bece086071806b146d8d644acf27253d4c8f10cd";
+pub const RECIPE_REF: &str = "1cbab062db5d48f1f08d32fe9bde1156b16de171";
 
 /// Where the recipe files are read from: `https://raw.githubusercontent.com/KoraFiveM/txAdminRecipe/<RECIPE_REF>`.
 pub const RECIPE_BASE_URL: &str = "https://raw.githubusercontent.com/KoraFiveM/txAdminRecipe";
