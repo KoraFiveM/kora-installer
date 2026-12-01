@@ -976,16 +976,6 @@ tasks:
 #   ref: main
 #   dest: ./resources/[kora]/fft
 
-# @kora id: kora-qa
-# @kora kind: dev
-# @kora group: tools
-# @kora dependsOn: [kora-lib, kora-core]
-# @kora description: Feature-test runner for Kora resources.
-# - action: download_github
-#   src: https://github.com/KoraFiveM/kora_qa
-#   ref: main
-#   dest: ./resources/[kora]/kora_qa
-
 # @kora id: kora-lib-playground
 # @kora kind: dev
 # @kora group: tools
