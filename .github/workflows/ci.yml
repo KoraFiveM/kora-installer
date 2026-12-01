@@ -56,6 +56,14 @@ jobs:
             Write-Host 'PSScriptAnalyzer is not installed on this runner: syntax check only.'
           }
 
+  recipe-snapshot:
+    name: built-in recipe copy matches RECIPE_REF
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: shellcheck -s bash scripts/update-recipe-snapshot.sh
+      - run: scripts/update-recipe-snapshot.sh --check
+
   web:
     name: panel UI (lint, test, build)
     runs-on: ubuntu-latest

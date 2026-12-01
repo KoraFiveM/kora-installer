@@ -166,7 +166,7 @@ Options:
           If a port is in use, silently use the next free one and say what changed
 
       --hostname <HOSTNAME>
-          Server hostname shown in the server list (default: the server name)
+          Server hostname. Not written to server.cfg any more: the recipe leaves the listing name to the Cfx Portal (https://portal.cfx.re/servers)
 
       --game-build <N>
           Pin the FiveM game build (e.g. 3258); default: the build the server ships with

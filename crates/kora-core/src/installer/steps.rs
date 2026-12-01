@@ -120,6 +120,44 @@ impl Step for InstallStep {
 // helpers
 // ---------------------------------------------------------------------------------------------
 
+/// Folder names of the resources under `resources` (a folder with an fxmanifest.lua or __resource.lua), looking through
+/// `[group]` folders and any plain folder that is not itself a resource.
+fn installed_resource_names(resources: &Path) -> Vec<String> {
+    fn walk(dir: &Path, depth: u8, out: &mut Vec<String>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let (p, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
+            if !e.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            if p.join("fxmanifest.lua").is_file() || p.join("__resource.lua").is_file() {
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            } else if depth < 4 {
+                walk(&p, depth + 1, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(resources, 0, &mut out);
+    out.sort();
+    out
+}
+
+/// The recipe files of this install: the ones the catalog step loaded, or read again when this run resumed past it.
+fn recipe_files(ctx: &Ctx) -> Result<crate::recipe::files::RecipeFiles> {
+    if let Some(f) = ctx.shared.lock().unwrap().recipe.clone() {
+        return Ok(f);
+    }
+    let (_, files, note) = load_recipe(&ctx.req, &ctx.hooks)?;
+    if let Some(n) = note {
+        ctx.note(n);
+    }
+    ctx.shared.lock().unwrap().recipe = Some(files.clone());
+    Ok(files)
+}
+
 fn io<T, E: Into<Problem>>(r: std::result::Result<T, E>, what: &str) -> Result<T> {
     r.map_err(|e| e.into().lead(what))
 }
@@ -750,7 +788,7 @@ impl InstallStep {
                 Ok(format!("Using {}", ctx.req.dir.display()))
             }
             "prepare.catalog" => {
-                let (cat, note) = load_catalog(&ctx.req, &ctx.hooks)?;
+                let (cat, recipe, note) = load_recipe(&ctx.req, &ctx.hooks)?;
                 let sel: Vec<Resource> = select_resources(&cat, &ctx.req.resources, ctx.req.versions() == Versions::Latest)?.into_iter().cloned().collect();
                 if sel.is_empty() {
                     return err("no resources selected");
@@ -762,6 +800,7 @@ impl InstallStep {
                 let mut sh = ctx.shared.lock().unwrap();
                 sh.selected = sel;
                 sh.catalog = Some(cat);
+                sh.recipe = Some(recipe);
                 Ok(format!("{n} resources selected"))
             }
             "prepare.account" => Ok("Already done".into()),
@@ -1132,7 +1171,8 @@ impl InstallStep {
         let scratch = windows_db::base_dir().filter(|b| b.is_dir()).unwrap_or_else(std::env::temp_dir);
         let tmp = scratch.join(format!("kora-db-state-{}.json", hex::encode(rnd)));
         ctx.emit(self.id, StepStatus::Running, "Creating database and user", 0.4);
-        let made = db::provision(&db::SystemRunner, &admin, "127.0.0.1", "127.0.0.1", &tmp);
+        let kora_sql = recipe_files(ctx)?.kora_sql;
+        let made = db::provision(&db::SystemRunner, &admin, "127.0.0.1", "127.0.0.1", &tmp, &kora_sql);
         let state = ProvisionState::load(&tmp).ok();
         let _ = std::fs::remove_file(&tmp);
         let creds = match made {
@@ -1182,7 +1222,8 @@ impl InstallStep {
         } else {
             ("127.0.0.1".to_string(), "127.0.0.1".to_string())
         };
-        let creds = db::provision(&db::SystemRunner, &admin, &account_host, &conn_host, &state_path).map_err(|e| Problem::generic(e.to_string()))?;
+        let kora_sql = recipe_files(ctx)?.kora_sql;
+        let creds = db::provision(&db::SystemRunner, &admin, &account_host, &conn_host, &state_path, &kora_sql).map_err(|e| Problem::generic(e.to_string()))?;
         let json = serde_json::to_string_pretty(&creds).map_err(|e| Problem::generic(e.to_string()))?;
         let path = ctx.req.dir.join("database.json");
         ctx.update_created(|c| c.files.push("database.json".into()))?;
@@ -1253,20 +1294,18 @@ impl InstallStep {
             let b = io(std::fs::read(req.dir.join("database.json")), "cannot read database.json")?;
             Some(serde_json::from_slice(&b).map_err(|e| Problem::generic(format!("corrupt database.json: {e}")))?)
         };
-        let dbc = match &creds {
-            Some(c) => DbConnection { user: c.user.clone(), password: txadmin::Secret::new(c.password.expose()), host: c.host.clone(), port: c.port, database: c.database.clone() },
-            None => DbConnection { user: "kora_unset".into(), password: txadmin::Secret::new("unset-unset"), host: "127.0.0.1".into(), port: 3306, database: "kora_unset".into() },
-        };
+        let dbc = creds.as_ref().map(|c| DbConnection { user: c.user.clone(), password: txadmin::Secret::new(c.password.expose()), host: c.host.clone(), port: c.port, database: c.database.clone() });
         let cfg = ServerConfig {
             name: if req.hostname.trim().is_empty() { req.name.clone() } else { req.hostname.clone() },
             game_port: req.ports.game,
             txadmin_port: req.ports.txadmin,
             max_clients: 48,
-            game_build: req.game_build.unwrap_or(artifacts::KORA_MIN_GAME_BUILD),
+            game_build: req.game_build,
             license_key: txadmin::Secret::new(key),
             db: dbc,
             master: master.clone(),
             ensure,
+            installed: installed_resource_names(&req.dir.join("resources")),
         };
         ctx.update_created(|c| {
             for f in ["server.cfg", "permissions.cfg", "secrets.cfg", "txData", "secrets"] {
@@ -1276,18 +1315,9 @@ impl InstallStep {
             }
         })?;
         let dir = &req.dir;
-        if creds.is_some() {
-            txadmin::write_server_files(dir, &cfg).map_err(|e| Problem::generic(e.to_string()))?;
-        } else {
-            let (s, p) = (txadmin::server_cfg(&cfg), txadmin::permissions_cfg(cfg.master.as_ref()));
-            let (s, p) = (s.map_err(|e| Problem::generic(e.to_string()))?, p.map_err(|e| Problem::generic(e.to_string()))?);
-            let secrets = format!(
-                "# Kora secrets. Restricted permissions, git-ignored, never share.\nsv_licenseKey \"{}\"\n# No database was set up: add your connection string here:\n# set mysql_connection_string \"mysql://user:password@host/database?charset=utf8mb4\"\n",
-                cfg.license_key.expose()
-            );
-            txadmin::write_file(&dir.join("secrets.cfg"), &secrets, true).map_err(|e| Problem::generic(e.to_string()))?;
-            txadmin::write_file(&dir.join("server.cfg"), &s, false).map_err(|e| Problem::generic(e.to_string()))?;
-            txadmin::write_file(&dir.join("permissions.cfg"), &p, false).map_err(|e| Problem::generic(e.to_string()))?;
+        let recipe = recipe_files(ctx)?;
+        txadmin::write_server_files(dir, &cfg, &recipe).map_err(|e| Problem::generic(e.to_string()))?;
+        if creds.is_none() {
             ctx.note("No database was created: set mysql_connection_string in secrets.cfg before starting.");
         }
         let txdata = dir.join("txData");
@@ -1869,6 +1899,26 @@ pub(crate) fn finish_rollback(ctx: &Ctx) -> Result<()> {
         let _ = std::fs::remove_dir(ctx.req.dir.join("txData"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod installed_names_tests {
+    use super::*;
+
+    #[test]
+    fn resource_folders_are_found_through_groups_and_not_inside_resources() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path().join("resources");
+        for rel in ["[kora]/kora_lib", "[bridges]/[kora_bridge]/qbx_core", "[bridges]/loaf_lib", "[kora]/kora_lib/inner_not_a_resource"] {
+            std::fs::create_dir_all(r.join(rel)).unwrap();
+        }
+        for rel in ["[kora]/kora_lib", "[bridges]/[kora_bridge]/qbx_core", "[bridges]/loaf_lib"] {
+            std::fs::write(r.join(rel).join("fxmanifest.lua"), "x").unwrap();
+        }
+        std::fs::create_dir_all(r.join("[empty]/not_a_resource")).unwrap();
+        assert_eq!(installed_resource_names(&r), ["kora_lib", "loaf_lib", "qbx_core"]);
+        assert!(installed_resource_names(&d.path().join("missing")).is_empty());
+    }
 }
 
 #[cfg(test)]

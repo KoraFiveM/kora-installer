@@ -11,7 +11,7 @@ use crate::recipe::{Recipe, RecipeKind};
 pub mod pick;
 pub use pick::{PickError, Picker, Section};
 
-// The txAdmin recipe ([`RECIPE_URL`]) is the only source of the resource list and of the release
+// The txAdmin recipe (`recipe::files`, at `recipe::RECIPE_REF`) is the only source of the resource list and of the release
 // pins; there is no separate catalog file.
 
 #[derive(Debug, thiserror::Error)]
@@ -566,9 +566,9 @@ pub fn from_recipe_text(text: &str) -> Result<Catalog, CatalogError> {
     Ok(c)
 }
 
-/// Load the live recipe from `url` (normally [`RECIPE_URL`]). There is deliberately no fallback to
-/// a copy built into the installer: if it cannot be fetched, parsed or validated this is an error,
-/// so a server is never installed or updated from an out-of-date list.
+/// Load the recipe from `url`. If it cannot be fetched, parsed or validated this is an error. The only fallback to
+/// the built-in copy is in [`crate::recipe::files`], and only for the pinned ref it is identical to.
+#[cfg(test)]
 pub fn load(source: &dyn CatalogSource, url: &str) -> Result<Catalog, CatalogError> {
     from_recipe_text(&source.fetch(url).map_err(|e| CatalogError::Fetch(format!("txAdmin recipe: {e}")))?)
 }
@@ -577,7 +577,8 @@ pub fn load(source: &dyn CatalogSource, url: &str) -> Result<Catalog, CatalogErr
 mod tests {
     use super::*;
 
-    use crate::recipe::{EMBEDDED_SNAPSHOT, RECIPE_URL};
+    use crate::recipe::EMBEDDED_SNAPSHOT;
+    const RECIPE_URL: &str = "https://example.test/recipe.yaml";
 
     /// The recipe answer.
     struct Fake(Result<String, String>);
@@ -712,7 +713,9 @@ mod tests {
         assert_eq!(c.find_normalized("ox_lib").unwrap().id, "kora-lib");
         assert!(c.with_dependencies(["ox_lib".to_string()]).contains("kora-lib"));
         // A recipe still depending on ox-lib gets kora-lib instead, once.
-        let blk = |id: &str, deps: &str| format!("# @kora id: {id}\n# @kora kind: core\n# @kora group: framework\n{deps}# @kora description: d\n- action: download_github\n  src: https://github.com/o/{id}\n  ref: main\n  dest: ./resources/[kora]/{id}\n\n");
+        let blk = |id: &str, deps: &str| {
+            format!("# @kora id: {id}\n# @kora kind: core\n# @kora group: framework\n{deps}# @kora description: d\n- action: download_github\n  src: https://github.com/o/{id}\n  ref: main\n  dest: ./resources/[kora]/{id}\n\n")
+        };
         let r = Recipe::parse(&(blk("kora-lib", "") + &blk("a", "# @kora dependsOn: [ox-lib, kora-lib, ox_lib]\n"))).unwrap();
         assert_eq!(r.resources[1].depends_on, ["kora-lib"]);
     }

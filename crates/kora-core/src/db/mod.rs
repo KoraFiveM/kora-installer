@@ -372,9 +372,18 @@ pub mod sql {
     pub fn user_exists(user: &str) -> DbResult<String> {
         Ok(format!("SELECT COUNT(*) FROM mysql.user WHERE User = {};", quote_string(validate_identifier(user)?)?))
     }
-    /// Plain CREATE (no IF NOT EXISTS: an existing DB must be an error).
-    pub fn create_database(db: &str) -> DbResult<String> {
-        Ok(format!("CREATE DATABASE {} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;", quote_ident(db)?))
+    /// The txAdmin recipe's `kora.sql` (`template`) for database `db`: its `KORA_DATABASE_NAME` marker replaced by the
+    /// checked name. [`provision`] looks that the name is free first, so the recipe's `IF NOT EXISTS` never
+    /// reuses a database.
+    pub fn create_database(template: &str, db: &str) -> DbResult<String> {
+        const MARKER: &str = "KORA_DATABASE_NAME";
+        validate_identifier(db)?;
+        if !template.contains(MARKER) || !template.contains("CREATE DATABASE") {
+            return Err(DbError::InvalidValue(format!("the recipe's kora.sql has no CREATE DATABASE with {MARKER}")));
+        }
+        // The recipe's `--` comment lines explain the txAdmin deploy (they name the marker and `{{dbName}}`): not sent.
+        let statements: String = template.lines().filter(|l| !l.trim_start().starts_with("--")).map(|l| format!("{l}\n")).collect();
+        Ok(statements.replace(MARKER, db))
     }
     pub fn create_user(user: &str, host: &str, password: &Secret) -> DbResult<String> {
         Ok(format!("CREATE USER {} IDENTIFIED BY {};", account(user, host)?, quote_string(password.expose())?))
@@ -649,7 +658,9 @@ impl Credentials {
 
 /// Create a brand-new DB + user. Refuses (never reuses) existing names.
 /// `state_path` is updated after every successful object creation.
-pub fn provision(runner: &dyn CommandRunner, admin: &AdminConn, account_host: &str, conn_host: &str, state_path: &Path) -> DbResult<Credentials> {
+///
+/// `kora_sql` is the recipe's `kora.sql`; it creates the database.
+pub fn provision(runner: &dyn CommandRunner, admin: &AdminConn, account_host: &str, conn_host: &str, state_path: &Path, kora_sql: &str) -> DbResult<Credentials> {
     validate_host(account_host)?;
     // Pick names that don't exist yet.
     let mut taken = HashSet::new();
@@ -670,7 +681,7 @@ pub fn provision(runner: &dyn CommandRunner, admin: &AdminConn, account_host: &s
     let mut state = ProvisionState { database: db.clone(), user: user.clone(), host: account_host.into(), ..Default::default() };
     state.save(state_path)?;
 
-    admin.exec(runner, &sql::create_database(&db)?)?;
+    admin.exec(runner, &sql::create_database(kora_sql, &db)?)?;
     state.created_database = true;
     state.save(state_path)?;
 
@@ -789,6 +800,10 @@ mod tests {
         })
     }
 
+    fn kora_sql() -> String {
+        crate::recipe::files::RecipeFiles::bundled().kora_sql
+    }
+
     #[test]
     fn names_prefixed_charset_safe_and_collision_checked() {
         let n = generate_name(&HashSet::new()).unwrap();
@@ -811,7 +826,7 @@ mod tests {
     fn identifier_rejects_injection() {
         for bad in ["", "a`b", "a b", "x; DROP DATABASE y", "a-b", "123", "é", "a\0b", &"a".repeat(65)] {
             assert!(validate_identifier(bad).is_err(), "{bad:?}");
-            assert!(sql::create_database(bad).is_err());
+            assert!(sql::create_database(&kora_sql(), bad).is_err());
         }
         assert_eq!(quote_ident("kora_ab12").unwrap(), "`kora_ab12`");
     }
@@ -831,7 +846,9 @@ mod tests {
         let g = sql::grant_all("kora_ab", "kora_ab", "127.0.0.1").unwrap();
         assert_eq!(g, "GRANT ALL PRIVILEGES ON `kora_ab`.* TO 'kora_ab'@'127.0.0.1';");
         assert!(sql::grant_all("*", "u", "h").is_err());
-        assert!(sql::create_database("kora_a").unwrap().contains("utf8mb4"));
+        let sql = sql::create_database(&kora_sql(), "kora_a").unwrap();
+        assert!(sql.contains("CREATE DATABASE IF NOT EXISTS `kora_a`") && sql.contains("USE `kora_a`") && sql.contains("utf8mb4") && !sql.contains("KORA_DATABASE_NAME"));
+        assert!(sql::create_database("SELECT 1;", "kora_a").is_err(), "a kora.sql without CREATE DATABASE is refused");
     }
 
     #[test]
@@ -863,9 +880,9 @@ mod tests {
         let sp = dir.path().join("db-state.json");
         let admin = AdminConn::socket_root("mariadb");
         let fake = db_fake();
-        let creds = provision(&fake, &admin, "127.0.0.1", "127.0.0.1", &sp).unwrap();
+        let creds = provision(&fake, &admin, "127.0.0.1", "127.0.0.1", &sp, &kora_sql()).unwrap();
         let sqls = fake.sqls();
-        assert!(sqls.iter().any(|s| s.starts_with("CREATE DATABASE")));
+        assert!(sqls.iter().any(|s| s.contains("CREATE DATABASE IF NOT EXISTS `kora_")));
         assert!(sqls.iter().any(|s| s.starts_with("CREATE USER")));
         assert!(sqls.iter().any(|s| s.starts_with("GRANT") && s.contains(&format!("`{}`.*", creds.database))));
         let mut st = ProvisionState::load(&sp).unwrap();
@@ -914,7 +931,7 @@ mod tests {
             Some(s) if s.starts_with("CREATE USER") => CommandOutput { status: 1, ..Default::default() },
             _ => out(""),
         });
-        assert!(provision(&f, &admin, "127.0.0.1", "127.0.0.1", &sp).is_err());
+        assert!(provision(&f, &admin, "127.0.0.1", "127.0.0.1", &sp, &kora_sql()).is_err());
         let mut st = ProvisionState::load(&sp).unwrap();
         assert!(st.created_database && !st.created_user);
         let f2 = db_fake();
@@ -928,7 +945,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // Every name reports as taken -> collision error, nothing created.
         let f = Fake::new(|_| out("1"));
-        let r = provision(&f, &AdminConn::socket_root("mariadb"), "127.0.0.1", "127.0.0.1", &dir.path().join("s.json"));
+        let r = provision(&f, &AdminConn::socket_root("mariadb"), "127.0.0.1", "127.0.0.1", &dir.path().join("s.json"), &kora_sql());
         assert!(matches!(r, Err(DbError::Collision(_))));
         assert!(!f.sqls().iter().any(|s| s.starts_with("CREATE")));
     }

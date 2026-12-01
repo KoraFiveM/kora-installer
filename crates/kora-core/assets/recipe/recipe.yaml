@@ -149,28 +149,6 @@ tasks:
   ref: main
   dest: ./resources/[compat]/mysql-async
 
-# @kora id: qb-core
-# @kora kind: default
-# @kora group: compat
-# @kora dependsOn: [kora-core]
-# @kora description: Wrapper resolving @qb-core/... includes to Kora's QBCore compatibility layer.
-# @kora release: 1.0.0 v1.0.0 4caa2496c87d609b845dd217ec31ea9bb15028ea
-- action: download_github
-  src: https://github.com/KoraFiveM/qb-core
-  ref: main
-  dest: ./resources/[compat]/qb-core
-
-# @kora id: compat-polyzone
-# @kora kind: default
-# @kora group: compat
-# @kora description: PolyZone zone library used by legacy scripts.
-# @kora title: PolyZone (compat)
-# @kora release: 2.6.2 v2.6.2 10fad9501189ab5e3b44b26ba7d05d0f64f9c440
-- action: download_github
-  src: https://github.com/KoraFiveM/PolyZone
-  ref: main
-  dest: ./resources/[compat]/PolyZone
-
 # @kora section: Gameplay
 # @kora id: kora-drugs
 # @kora kind: default
@@ -206,7 +184,7 @@ tasks:
 # @kora kind: default
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
-# @kora description: Server-authoritative door locking.
+# @kora description: Server-authoritative door locking for the Kora framework
 # @kora docsPath: README.md
 # @kora entryPage: index
 # @kora release: 0.2.2 v0.2.2 68fa7efdf5659eb63770d2f4cb0324c280a27773 docsPath=docs entryPage=index
@@ -221,7 +199,7 @@ tasks:
 # @kora kind: default
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
-# @kora description: Database-backed modular businesses, built in-game and live on every client without a restart.
+# @kora description: Database-backed modular businesses for the Kora framework: built in-game, live on every client, no restart
 # @kora docsPath: docs
 # @kora entryPage: CCTV
 # @kora release: 0.2.2 v0.2.2 94cf705ad16c095432e7f552511ace6efa8e4f14 entryPage=index
@@ -376,7 +354,7 @@ tasks:
 # @kora kind: default
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
-# @kora description: Vehicle fuel and EV charging.
+# @kora description: Vehicle fuel and EV charging for the Kora framework
 # @kora docsPath: README.md
 # @kora entryPage: index
 # @kora release: 0.2.2 v0.2.2 ab33553047b4229a8d6ffbbad394eb419bc21527 docsPath=docs entryPage=index
@@ -474,7 +452,7 @@ tasks:
 # @kora kind: default
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
-# @kora description: Player-owned vehicle garages.
+# @kora description: Player-owned vehicle garages for the Kora framework stack
 # @kora docsPath: README.md
 # @kora entryPage: index
 # @kora release: 0.2.2 v0.2.2 aabceea36dc3cea8a4b1fc290f185e83721fec79 docsPath=docs entryPage=index
@@ -504,7 +482,7 @@ tasks:
 # @kora kind: default
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
-# @kora description: Server-authoritative vehicle dealership.
+# @kora description: Server-authoritative vehicle dealership for Kora
 # @kora docsPath: README.md
 # @kora entryPage: index
 # @kora release: 0.2.2 v0.2.2 178b4e91ded933c15e87c2c064dfb6997eaf34d5 docsPath=docs entryPage=index
@@ -519,7 +497,7 @@ tasks:
 # @kora kind: default
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
-# @kora description: In-game job and business creator.
+# @kora description: In-game job and business creator for the Kora framework
 # @kora docsPath: docs
 # @kora entryPage: index
 # @kora release: 0.2.2 v0.2.2 bdbd286186d858d2e6141fd2573511e7bbf7390d entryPage=index
@@ -534,7 +512,7 @@ tasks:
 # @kora kind: default
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
-# @kora description: Server-authoritative, export-driven crafting.
+# @kora description: Server-authoritative, export-driven crafting for Kora
 # @kora docsPath: README.md
 # @kora entryPage: index
 # @kora release: 0.2.2 v0.2.2 f06c38af180d24402c7ba8fbd40ad00dc70edd0f docsPath=docs entryPage=index
@@ -612,7 +590,7 @@ tasks:
 # @kora kind: default
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
-# @kora description: Self-service cosmetic vehicle customisation.
+# @kora description: Self-service cosmetic vehicle customisation for the Kora stack
 # @kora docsPath: README.md
 # @kora entryPage: index
 # @kora release: 0.2.2 v0.2.2 8ef9b09bd341ad3c1a828353623bb3a6173e6f50 docsPath=docs entryPage=index
@@ -689,7 +667,7 @@ tasks:
 # @kora kind: default
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-core]
-# @kora description: Server-authoritative vehicle keys, locks, ignition and hotwiring.
+# @kora description: Server-authoritative vehicle keys, locks, ignition and hotwiring for the Kora framework
 # @kora docsPath: README.md
 # @kora entryPage: index
 # @kora release: 0.2.2 v0.2.2 fb9a27be022ba7e9ea55e0410c2bf20400200836 docsPath=docs entryPage=index
@@ -747,7 +725,7 @@ tasks:
 # @kora kind: default
 # @kora group: gameplay
 # @kora dependsOn: [kora-lib, kora-sql, kora-core]
-# @kora description: In-game robbery creator.
+# @kora description: In-game robbery creator for the Kora framework
 # @kora docsPath: README.md
 # @kora entryPage: index
 # @kora release: 0.2.2 v0.2.2 d715e0d8b7506ba9cc331fd4b0929520980612a3 docsPath=docs entryPage=index
@@ -779,7 +757,7 @@ tasks:
 # @kora kind: default
 # @kora group: standalone
 # @kora dependsOn: [kora-lib, kora-core]
-# @kora description: Event-driven chat replacement providing the legacy chat identity.
+# @kora description: Event-driven chat replacement for the Kora framework, compatible with the legacy chat resource
 # @kora docsPath: README.md
 # @kora entryPage: index
 # @kora release: 0.2.2 v0.2.2 62479cccc4939c6aa2200a056ca78c2dcd31bc1b docsPath=docs entryPage=index
@@ -794,7 +772,7 @@ tasks:
 # @kora kind: default
 # @kora group: standalone
 # @kora dependsOn: [kora-lib, kora-core]
-# @kora description: First-party voice resource (pma-voice parity).
+# @kora description: First-party voice resource (pma-voice parity) for the Kora framework stack
 # @kora docsPath: docs
 # @kora entryPage: index
 # @kora release: 0.2.2 v0.2.2 30606c80c7ebd8307ae6c2feaa475a75213d42f9 entryPage=index

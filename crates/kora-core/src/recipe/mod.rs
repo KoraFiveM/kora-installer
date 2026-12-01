@@ -17,13 +17,24 @@
 
 use std::collections::HashSet;
 
-/// Public recipe location (read straight from GitHub, like the catalog).
-pub const RECIPE_URL: &str = "https://raw.githubusercontent.com/KoraFiveM/txAdminRecipe/main/recipe.yaml";
+pub mod files;
+pub mod render;
 
-/// A fixed copy of the recipe for tests only (and other crates' tests through the `fake` feature).
-/// It is never compiled into the installer, which always reads [`RECIPE_URL`].
-#[cfg(any(test, feature = "fake"))]
-pub const EMBEDDED_SNAPSHOT: &str = include_str!("../../assets/recipe.yaml");
+/// The txAdminRecipe commit the installer reads `recipe.yaml`, `server.cfg`, `permissions.cfg` and `kora.sql` from.
+/// Always a full commit hash. Change it with `scripts/update-recipe-snapshot.sh <ref>`, which also refreshes the
+/// bundled copy in `assets/recipe/`.
+pub const RECIPE_REF: &str = "a6b9c74ea73f9eecbb978a6b3a61a75db5d8b4f7";
+
+/// Where the recipe files are read from: `https://raw.githubusercontent.com/KoraFiveM/txAdminRecipe/<RECIPE_REF>`.
+pub const RECIPE_BASE_URL: &str = "https://raw.githubusercontent.com/KoraFiveM/txAdminRecipe";
+
+/// Environment variable that replaces [`RECIPE_REF`] (any branch, tag or commit) for one run, for testing a recipe
+/// change before it is pinned. A set value also turns the bundled fallback off.
+pub const RECIPE_REF_ENV: &str = "KORA_RECIPE_REF";
+
+/// The bundled copy of `recipe.yaml`: the same bytes as [`RECIPE_REF`] has (a test and CI check it). Used by tests,
+/// by the offline fallback in [`files`], and by other crates' tests through the `fake` feature.
+pub const EMBEDDED_SNAPSHOT: &str = include_str!("../../assets/recipe/recipe.yaml");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecipeKind {
@@ -320,7 +331,6 @@ impl Recipe {
         Ok(Recipe { resources: out })
     }
 
-    #[cfg(any(test, feature = "fake"))]
     pub fn embedded() -> Recipe {
         Self::parse(EMBEDDED_SNAPSHOT).expect("embedded recipe snapshot is valid (checked by a test)")
     }

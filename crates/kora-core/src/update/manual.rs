@@ -545,12 +545,13 @@ fn record_hints(hints: Option<&mut OrgHints>, targets: &[UpdateTarget], slugs: &
     h.save();
 }
 
-/// The live catalog a production server compares against (an error if it cannot be read: there is no built-in copy).
+/// The catalog a production server compares against: the txAdmin recipe at the pinned ref.
 fn load_catalog_if_needed(server: &ServerRecord) -> Result<(Option<Catalog>, Option<String>)> {
     if server.versions() != Versions::Released {
         return Ok((None, None));
     }
-    let c = catalog::load(&HttpClient::default(), crate::recipe::RECIPE_URL).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
+    let text = crate::recipe::files::load_recipe_text(&HttpClient::default()).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
+    let c = catalog::from_recipe_text(&text).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
     Ok((Some(c), None))
 }
 

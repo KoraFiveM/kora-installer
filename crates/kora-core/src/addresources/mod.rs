@@ -61,9 +61,10 @@ pub fn installed_ids(server: &ServerFile) -> Vec<String> {
     server.resources.iter().map(|r| r.id.clone()).collect()
 }
 
-/// Load the live catalog and recipe from GitHub. It fails if either cannot be read: there is no bundled copy.
+/// Load the catalog from the txAdmin recipe at the pinned ref.
 pub fn load_catalog() -> Result<(Catalog, Option<String>)> {
-    let c = catalog::load(&crate::installer::HttpClient::default(), crate::recipe::RECIPE_URL).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
+    let text = crate::recipe::files::load_recipe_text(&crate::installer::HttpClient::default()).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
+    let c = catalog::from_recipe_text(&text).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
     Ok((c, None))
 }
 
