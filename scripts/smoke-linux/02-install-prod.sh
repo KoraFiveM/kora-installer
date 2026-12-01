@@ -17,19 +17,17 @@ assert_not_contains "licence key never printed" "$OUT" "$FAKE_KEY"
 assert_contains "finished" "$OUT" "Install finished."
 
 step "2. folder tree"
-for lib in kora_lib kora_sql kora_core; do
-  assert "resource $lib cloned under resources/[pre]" test -d "$D/resources/[pre]/$lib/.git"
+for lib in kora_theme kora_lib kora_sql kora_core; do
+  assert "resource $lib cloned under resources/[kora]" test -d "$D/resources/[kora]/$lib/.git"
 done
-assert "kora_theme (dependency of kora_lib) present" test -d "$D/resources/[standalone]/kora_theme"
-assert "cfx-default dependency present" test -d "$D/resources/[cfx-default]"
 assert "FXServer run.sh extracted" bash -c "find '$D/artifacts' -name run.sh | grep -q ."
 for f in server.cfg permissions.cfg secrets.cfg database.json kora-server.json .kora/created.json txData/default/config.json; do
   assert "$f exists" test -e "$D/$f"
 done
-# pinned clones: HEAD is the commit from the catalog
-want="$(python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); print([r for r in c["resources"] if r["id"]=="kora-core"][0]["versions"][0]["commit"])' "$KORA_CATALOG")"
-have="$(git -C "$D/resources/[pre]/kora_core" rev-parse HEAD)"
-assert_eq "kora_core is pinned to the catalog commit" "$want" "$have"
+# pinned clones: HEAD is the commit of kora-core's newest release line in the recipe
+want="$(awk '/^# @kora id: /{id=$4} id=="kora-core" && /^# @kora release: /{print $6; exit}' "$KORA_CATALOG")"
+have="$(git -C "$D/resources/[kora]/kora_core" rev-parse HEAD)"
+assert_eq "kora_core is pinned to the recipe release commit" "$want" "$have"
 
 step "3. server.cfg and secrets.cfg"
 CFG="$(cat "$D/server.cfg")"; SEC="$(cat "$D/secrets.cfg")"

@@ -1,6 +1,6 @@
 . "$PSScriptRoot/common.ps1"
 $kora = Get-KoraExe
-$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-catalog.json").Path
+$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-recipe/recipe.yaml").Path
 $env:CFX_LICENSE_KEY = 'cfxk_FAKEFAKEFAKEFAKEFAKE_smoke'
 $pd = Join-Path $env:ProgramData 'Kora\mariadb'
 

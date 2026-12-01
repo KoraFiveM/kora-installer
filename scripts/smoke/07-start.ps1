@@ -4,7 +4,7 @@
 $kora = Get-KoraExe
 $srv = 'C:\kora-smoke\srv-start'
 $name = 'smoke-start'
-$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-catalog.json").Path
+$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-recipe/recipe.yaml").Path
 $env:CFX_LICENSE_KEY = 'cfxk_FAKEFAKEFAKEFAKEFAKE_smoke'   # a fake key: txAdmin comes up, the game server is refused
 
 function Test-TxAdmin {

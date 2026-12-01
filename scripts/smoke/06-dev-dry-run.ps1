@@ -1,6 +1,6 @@
 . "$PSScriptRoot/common.ps1"
 $kora = Get-KoraExe
-$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-catalog.json").Path
+$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-recipe/recipe.yaml").Path
 # NEW spelling: --source / --versions / --fork-owner.
 $r = Invoke-Native $kora @('install', '--source', 'fork', '--versions', 'latest', '--fork-owner', 'smoke-owner', '--dir', 'C:\kora-smoke\dev', '--db', 'skip', '--dry-run', '-y') @{ CFX_LICENSE_KEY = 'cfxk_FAKE' }
 Show 'kora install --source fork --versions latest --dry-run' $r

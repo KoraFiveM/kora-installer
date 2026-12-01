@@ -4,7 +4,7 @@
 $kora = Get-KoraExe
 $srv = 'C:\kora-smoke\sched srv'
 $task = 'Kora\Update sched'
-$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-catalog.json").Path
+$env:KORA_CATALOG = (Resolve-Path "$PWD/tests/fixtures/smoke-recipe/recipe.yaml").Path
 $env:CFX_LICENSE_KEY = 'cfxk_FAKEFAKEFAKEFAKEFAKE_smoke'
 
 function Get-TaskXml { $o = (& schtasks.exe /Query /TN $task /XML 2>&1 | Out-String); if ($LASTEXITCODE -ne 0) { $null } else { $o } }
