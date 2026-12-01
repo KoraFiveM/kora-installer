@@ -5,6 +5,10 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-01
+
+The txAdmin recipe is the single source of the resource list and the server files.
+
 ### Changed
 - **`server.cfg`, `permissions.cfg` and the database script come from the txAdmin recipe.** The installer no longer carries its own copies. At install time it downloads `recipe.yaml`, `server.cfg`, `permissions.cfg` and `kora.sql` from KoraFiveM/txAdminRecipe at one pinned commit (`RECIPE_REF` in `crates/kora-core/src/recipe/mod.rs`) and fills in the txAdmin placeholders (`{{serverEndpoints}}`, `{{maxClients}}`, `{{svLicense}}`, `{{dbConnectionString}}`, `{{addPrincipalsMaster}}`). The licence key and the connection string still go to `secrets.cfg` (mode 0600): the recipe's two lines that hold them are replaced by `exec secrets.cfg`. The recipe's commented `ensure` lines (`# ensure [bridges]`) are switched on when something in that folder is installed; any folder the recipe does not mention is appended. The new database is created with the recipe's `kora.sql`. A placeholder the installer does not know stops the install instead of reaching a config file.
 - **No `ox_lib`, `qb-core` or `PolyZone` shim is installed or ensured.** kora_lib provides them and patches the `@ox_lib`, `@qb-core` and `@PolyZone` includes of other resources when the server starts. The installer has no list of its own, so nothing here downloads them; the recipe has no block for them, and `ox_lib` still selects `kora-lib`. kora_lib needs a `add_filesystem_permission kora_lib write <resource>` line for each resource it patches. They are the recipe's: the live ones stay, and a switched-off line of the recipe's `server.cfg` (`#add_filesystem_permission kora_lib write qbx_core`) is switched on when a resource folder of that name is installed.

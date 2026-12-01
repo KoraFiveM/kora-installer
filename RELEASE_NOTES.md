@@ -1,3 +1,16 @@
+## Kora Installer v0.9.6
+
+The txAdmin recipe is the single source of the resource list and the server files.
+
+### Changed
+- **`server.cfg`, `permissions.cfg` and the database come from the txAdmin recipe.** The installer downloads `recipe.yaml`, `server.cfg`, `permissions.cfg` and `kora.sql` from KoraFiveM/txAdminRecipe at the commit it is pinned to, fills in the txAdmin placeholders, and keeps the licence key and database login in `secrets.cfg` (readable only by you). Optional resources are switched on by uncommenting their lines, the same way you would in txAdmin. If GitHub cannot be reached, the copy built into the installer is used and the install says so.
+- **No `ox_lib`, `qb-core` or `PolyZone` resources are installed.** kora_lib provides them and rewrites the `@ox_lib`, `@qb-core` and `@PolyZone` includes of other resources when the server starts. A script that uses ox_lib needs `add_filesystem_permission kora_lib write <resource>` in `server.cfg`; kora_lib logs the exact line when it is missing. Remove any old `ox_lib`, `qb-core` or `PolyZone` folder from your server.
+- **The server name is no longer written to `server.cfg`.** Set it in the Cfx Portal (portal.cfx.re). The installer's hostname field and `--hostname` have no effect on `server.cfg`.
+- **`mapmanager` is no longer started.** The recipe does not install the cfx default resources and no Kora resource needs it.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Existing servers keep their current `server.cfg`; the changes above apply to new installs. `kora panel restart` loads the new version of the background panel.
+
 ## Kora Installer v0.9.5
 
 The resources page follows the server's resources folder.
