@@ -84,8 +84,7 @@ export function seedCatalog(): Catalog {
     ],
     resources: [
       res('oxmysql', 'framework', 'dependency', { title: 'oxmysql (database)', description: 'Connects resources to the database.', creator: undefined }),
-      res('ox_lib', 'framework', 'dependency', { title: 'ox_lib (helpers)', description: 'Shared helper library used by many resources.' }),
-      res('kora_core', 'gameplay', 'kora', { description: 'The Kora framework core.', depends_on: ['oxmysql', 'ox_lib'] }),
+      res('kora_core', 'gameplay', 'kora', { description: 'The Kora framework core.', depends_on: ['oxmysql'] }),
       res('kora_peds', 'peds', 'optional', { description: 'Kora android fox add-on peds. Optional, installed by default.', default_on: true }),
       res('kora_inventory', 'gameplay', 'kora', { description: 'Player inventory and items.', depends_on: ['kora_core'] }),
       res('kora_jobs', 'gameplay', 'kora', { description: 'Jobs, duty and payroll.', depends_on: ['kora_core'] }),
@@ -105,9 +104,9 @@ export function seedCatalog(): Catalog {
 }
 
 export const INSTALLED: Record<string, string[]> = {
-  'kora-live': ['oxmysql', 'ox_lib', 'kora_core', 'kora_inventory', 'kora_jobs', 'chat', 'mapmanager', 'kora_console'],
-  'kora-dev': ['oxmysql', 'ox_lib', 'kora_core', 'kora_inventory', 'kora_jobs', 'kora_phone', 'chat'],
-  'kora-old': ['oxmysql', 'ox_lib', 'kora_core'],
+  'kora-live': ['oxmysql', 'kora_core', 'kora_inventory', 'kora_jobs', 'chat', 'mapmanager', 'kora_console'],
+  'kora-dev': ['oxmysql', 'kora_core', 'kora_inventory', 'kora_jobs', 'kora_phone', 'chat'],
+  'kora-old': ['oxmysql', 'kora_core'],
 }
 
 export function seedSnapshots(): Record<string, SnapshotInfo[]> {

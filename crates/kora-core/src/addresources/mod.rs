@@ -61,9 +61,10 @@ pub fn installed_ids(server: &ServerFile) -> Vec<String> {
     server.resources.iter().map(|r| r.id.clone()).collect()
 }
 
-/// Load the live catalog and recipe from GitHub. It fails if either cannot be read: there is no bundled copy.
+/// Load the catalog from the txAdmin recipe at the pinned ref.
 pub fn load_catalog() -> Result<(Catalog, Option<String>)> {
-    let c = catalog::load(&crate::installer::HttpClient::default(), catalog::CATALOG_URL).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
+    let text = crate::recipe::files::load_recipe_text(&crate::installer::HttpClient::default()).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
+    let c = catalog::from_recipe_text(&text).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
     Ok((c, None))
 }
 
@@ -184,12 +185,24 @@ fn inside_another_clone(resources: &Path, dest: &Path) -> Option<PathBuf> {
     None
 }
 
+/// A real `ox_lib` folder under `resources/` (directly or inside a `[group]` folder) clashes with
+/// kora_lib, which now provides ox_lib. Returns the warning to show, if there is one.
+pub fn legacy_ox_lib_note(resources: &Path) -> Option<String> {
+    let mut dirs = vec![resources.to_path_buf()];
+    if let Ok(rd) = std::fs::read_dir(resources) {
+        dirs.extend(rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with('[') && e.path().is_dir()).map(|e| e.path()));
+    }
+    let found = dirs.into_iter().map(|d| d.join("ox_lib")).find(|p| p.is_dir())?;
+    Some(format!("kora_lib now provides ox_lib, but there is a real ox_lib folder at {}. Remove that folder, or the two will clash.", found.display()))
+}
+
 /// Clone everything in `plan`, record it and append the missing `ensure` lines.
 /// Items already on disk with a `.git` are recorded but not touched. `say` receives progress lines.
 pub fn execute(cloner: &dyn Cloner, server: &mut ServerFile, plan: &AddPlan, say: &mut dyn FnMut(&str)) -> Result<AddOutcome> {
     let mut out = AddOutcome::default();
     let resources = server.dir.join("resources");
     std::fs::create_dir_all(&resources).map_err(|e| Problem::generic(format!("cannot create the resources folder: {e}")))?;
+    out.notes.extend(legacy_ox_lib_note(&resources));
     let owner = server.github_owner.clone();
     let fork_repos: Vec<String> = plan.items.iter().filter(|i| i.fork).map(|i| i.repo.clone()).collect();
     let mut forks: Option<git::ForkState> = None;

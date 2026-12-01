@@ -7,20 +7,34 @@
 //! same file with a real YAML parser, so the two views cannot drift apart.
 //!
 //! Keys: `id`, `kind` (`core|default|optional|dev`), `group`, `description` (required);
-//! `dependsOn`, `conflictsWith` (`[a, b]`), `requires` (free text; `private` hides the block).
+//! `dependsOn`, `conflictsWith` (`[a, b]`), `requires` (free text; `private` hides the block), `title`
+//! (default: the id with each `-` word capitalised), `docsPath`, `entryPage` (needs `docsPath`) and the
+//! repeatable `release: <version> <tag or -> <40-hex commit> [docsPath=<p>] [entryPage=<p>]`, newest
+//! first (the first is the latest release; it pins production installs).
 //! `section` titles the group of blocks it starts and is ignored here. Unknown keys are an error: a typo must not vanish.
 //! A block is the metadata lines followed at once by one task; a blank line (or anything that is not part of
 //! the block) ends it. Commented blocks have `# ` in front of every task line: removing it gives the live block.
 
 use std::collections::HashSet;
 
-/// Public recipe location (read straight from GitHub, like the catalog).
-pub const RECIPE_URL: &str = "https://raw.githubusercontent.com/KoraFiveM/txAdminRecipe/main/recipe.yaml";
+pub mod files;
+pub mod render;
 
-/// A fixed copy of the recipe for tests only (and other crates' tests through the `fake` feature).
-/// It is never compiled into the installer, which always reads [`RECIPE_URL`].
-#[cfg(any(test, feature = "fake"))]
-pub const EMBEDDED_SNAPSHOT: &str = include_str!("../../assets/recipe.yaml");
+/// The txAdminRecipe commit the installer reads `recipe.yaml`, `server.cfg`, `permissions.cfg` and `kora.sql` from.
+/// Always a full commit hash. Change it with `scripts/update-recipe-snapshot.sh <ref>`, which also refreshes the
+/// bundled copy in `assets/recipe/`.
+pub const RECIPE_REF: &str = "a2d0795259e58dcb57fb08244d520d6dcd90ebe3";
+
+/// Where the recipe files are read from: `https://raw.githubusercontent.com/KoraFiveM/txAdminRecipe/<RECIPE_REF>`.
+pub const RECIPE_BASE_URL: &str = "https://raw.githubusercontent.com/KoraFiveM/txAdminRecipe";
+
+/// Environment variable that replaces [`RECIPE_REF`] (any branch, tag or commit) for one run, for testing a recipe
+/// change before it is pinned. A set value also turns the bundled fallback off.
+pub const RECIPE_REF_ENV: &str = "KORA_RECIPE_REF";
+
+/// The bundled copy of `recipe.yaml`: the same bytes as [`RECIPE_REF`] has (a test and CI check it). Used by tests,
+/// by the offline fallback in [`files`], and by other crates' tests through the `fake` feature.
+pub const EMBEDDED_SNAPSHOT: &str = include_str!("../../assets/recipe/recipe.yaml");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecipeKind {
@@ -34,9 +48,26 @@ pub enum RecipeKind {
     Dev,
 }
 
+/// One `# @kora release:` line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecipeRelease {
+    pub version: String,
+    /// Empty when the recipe wrote `-` (pinned by commit only).
+    pub tag: String,
+    pub commit: String,
+    pub docs_path: Option<String>,
+    pub entry_page: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecipeResource {
     pub id: String,
+    /// Explicit `@kora title`, else derived from the id ([`derive_title`]).
+    pub title: String,
+    pub docs_path: Option<String>,
+    pub entry_page: Option<String>,
+    /// Newest first; the first entry is the latest release.
+    pub releases: Vec<RecipeRelease>,
     pub kind: RecipeKind,
     pub group: String,
     pub description: String,
@@ -79,10 +110,42 @@ pub struct RecipeError {
     pub msg: String,
 }
 
+/// `kora-lib` -> `Kora Lib`.
+pub fn derive_title(id: &str) -> String {
+    id.split('-')
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn parse_release(v: &str) -> Result<RecipeRelease, String> {
+    let mut p = v.split_whitespace();
+    let (Some(version), Some(tag), Some(commit)) = (p.next(), p.next(), p.next()) else {
+        return Err(format!("release '{v}' must be '<version> <tag or -> <40-hex commit>'"));
+    };
+    if commit.len() != 40 || !commit.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return Err(format!("release {version}: '{commit}' is not a 40-character lowercase hex commit"));
+    }
+    let mut r = RecipeRelease { version: version.to_string(), tag: if tag == "-" { String::new() } else { tag.to_string() }, commit: commit.to_string(), docs_path: None, entry_page: None };
+    for extra in p {
+        match extra.split_once('=') {
+            Some(("docsPath", x)) if !x.is_empty() => r.docs_path = Some(x.to_string()),
+            Some(("entryPage", x)) if !x.is_empty() => r.entry_page = Some(x.to_string()),
+            _ => return Err(format!("release {version}: unexpected '{extra}' (only docsPath=<p> and entryPage=<p>)")),
+        }
+    }
+    Ok(r)
+}
+
 #[derive(Default)]
 struct Block {
     start: usize,
     meta: Vec<(String, String)>,
+    releases: Vec<RecipeRelease>,
     src: Option<String>,
     git_ref: Option<String>,
     subpath: Option<String>,
@@ -100,6 +163,19 @@ impl Block {
 fn list(v: &str) -> Vec<String> {
     let inner = v.trim().strip_prefix('[').map_or(v, |r| r.split(']').next().unwrap_or(r));
     inner.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+}
+
+/// `ox_lib` / `ox-lib` is `kora-lib` (kora_lib provides ox_lib; the recipe has no ox-lib block).
+/// Duplicates and a self-reference created by the alias are dropped.
+fn alias_ox_lib(own: &str, ids: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for i in ids {
+        let i = if matches!(i.to_ascii_lowercase().replace('_', "-").as_str(), "ox-lib") { "kora-lib".to_string() } else { i };
+        if i != own && !out.contains(&i) {
+            out.push(i);
+        }
+    }
+    out
 }
 
 fn repo_of(src: &str) -> Option<String> {
@@ -122,6 +198,16 @@ fn finish(b: Block) -> Result<RecipeResource, RecipeError> {
         "dev" => RecipeKind::Dev,
         other => return Err(err(format!("{id}: unknown kind '{other}' (core, default, optional or dev)"))),
     };
+    let title = b.get("title").map(str::to_string).filter(|t| !t.is_empty()).unwrap_or_else(|| derive_title(&id));
+    let docs_path = b.get("docsPath").filter(|v| !v.is_empty()).map(str::to_string);
+    let entry_page = b.get("entryPage").filter(|v| !v.is_empty()).map(str::to_string);
+    if entry_page.is_some() && docs_path.is_none() {
+        return Err(err(format!("{id}: '@kora entryPage' needs '@kora docsPath'")));
+    }
+    let mut versions = HashSet::new();
+    if let Some(r) = b.releases.iter().find(|r| !versions.insert(r.version.as_str())) {
+        return Err(err(format!("{id}: release {} is listed twice", r.version)));
+    }
     let (group, description) = (need("group")?.to_string(), need("description")?.to_string());
     let src = b.src.as_deref().ok_or_else(|| err(format!("{id}: no download_github src")))?;
     let repo = repo_of(src).ok_or_else(|| err(format!("{id}: src '{src}' is not a https://github.com/<owner>/<repo> URL")))?;
@@ -131,11 +217,15 @@ fn finish(b: Block) -> Result<RecipeResource, RecipeError> {
         return Err(err(format!("{id}: dest '{dest}' must be inside ./resources/")));
     }
     Ok(RecipeResource {
+        title,
+        docs_path,
+        entry_page,
+        releases: b.releases.clone(),
         kind,
         group,
         description,
-        depends_on: b.get("dependsOn").map(list).unwrap_or_default(),
-        conflicts_with: b.get("conflictsWith").map(list).unwrap_or_default(),
+        depends_on: alias_ox_lib(&id, b.get("dependsOn").map(list).unwrap_or_default()),
+        conflicts_with: alias_ox_lib(&id, b.get("conflictsWith").map(list).unwrap_or_default()),
         requires: b.get("requires").map(str::to_string),
         repo,
         git_ref,
@@ -146,7 +236,7 @@ fn finish(b: Block) -> Result<RecipeResource, RecipeError> {
     })
 }
 
-const KEYS: [&str; 8] = ["id", "kind", "group", "description", "dependsOn", "conflictsWith", "requires", "section"];
+const KEYS: [&str; 12] = ["id", "kind", "group", "description", "dependsOn", "conflictsWith", "requires", "section", "title", "docsPath", "entryPage", "release"];
 
 impl Recipe {
     pub fn parse(text: &str) -> Result<Recipe, RecipeError> {
@@ -173,6 +263,11 @@ impl Recipe {
                     flush(&mut cur, &mut out)?;
                 }
                 let b = cur.get_or_insert_with(|| Block { start: n, ..Block::default() });
+                if k == "release" {
+                    let r = parse_release(v).map_err(|msg| RecipeError { line: n, msg })?;
+                    b.releases.push(r);
+                    continue;
+                }
                 if b.get(k).is_some() {
                     return Err(RecipeError { line: n, msg: format!("'@kora {k}' appears twice in one block") });
                 }
@@ -236,7 +331,6 @@ impl Recipe {
         Ok(Recipe { resources: out })
     }
 
-    #[cfg(any(test, feature = "fake"))]
     pub fn embedded() -> Recipe {
         Self::parse(EMBEDDED_SNAPSHOT).expect("embedded recipe snapshot is valid (checked by a test)")
     }
@@ -268,7 +362,7 @@ mod tests {
     fn reads_every_block_of_the_fixture() {
         let r = Recipe::parse(FIXTURE).unwrap();
         let ids: Vec<_> = r.resources.iter().map(|x| x.id.as_str()).collect();
-        assert_eq!(ids, ["kora-theme", "kora-lib", "kora-core", "bob74-ipl", "ox-lib", "kora-bridge", "kora-qa"]);
+        assert_eq!(ids, ["kora-theme", "kora-lib", "kora-core", "bob74-ipl", "qb-shim", "kora-bridge", "kora-qa"]);
         let lib = &r.resources[1];
         assert_eq!((lib.kind, lib.group.as_str(), lib.active), (RecipeKind::Core, "framework", true));
         assert_eq!(lib.depends_on, ["kora-theme"]);
@@ -310,6 +404,53 @@ mod tests {
         assert!(bad(&blk.replace("  ref: main\n", "# ref: main\n")).contains("all live or all commented"));
     }
 
+    fn block(extra: &str) -> String {
+        format!("# @kora id: kora-lib\n# @kora kind: core\n# @kora group: framework\n# @kora description: d\n{extra}- action: download_github\n  src: https://github.com/o/a\n  ref: main\n  dest: ./resources/[kora]/a\n")
+    }
+
+    const SHA1: &str = "c5c87fbd83198b9f55d40ca8feb8e8b13f3e3bca";
+    const SHA2: &str = "1111111111111111111111111111111111111111";
+
+    #[test]
+    fn parses_releases_titles_and_docs_keys() {
+        let r = Recipe::parse(&block(&format!(
+            "# @kora docsPath: docs\n# @kora entryPage: index\n# @kora release: 0.2.2 v0.2.2 {SHA1} docsPath=docs/x entryPage=intro\n# @kora release: 0.2.1 - {SHA2}\n"
+        )))
+        .unwrap();
+        let a = &r.resources[0];
+        assert_eq!(a.title, "Kora Lib", "derived from the id");
+        assert_eq!((a.docs_path.as_deref(), a.entry_page.as_deref()), (Some("docs"), Some("index")));
+        assert_eq!(a.releases.len(), 2);
+        assert_eq!(a.releases[0], RecipeRelease { version: "0.2.2".into(), tag: "v0.2.2".into(), commit: SHA1.into(), docs_path: Some("docs/x".into()), entry_page: Some("intro".into()) });
+        assert_eq!((a.releases[1].tag.as_str(), a.releases[1].commit.as_str(), a.releases[1].docs_path.clone()), ("", SHA2, None), "'-' is no tag");
+        assert_eq!(Recipe::parse(&block("# @kora title: Library\n")).unwrap().resources[0].title, "Library");
+        assert!(Recipe::parse(&block("")).unwrap().resources[0].releases.is_empty());
+        assert_eq!(derive_title("kora-hud-ui"), "Kora Hud Ui");
+    }
+
+    #[test]
+    fn rejects_malformed_releases() {
+        let bad = |extra: String| Recipe::parse(&block(&extra)).unwrap_err();
+        let e = bad("# @kora release: 0.1.0 v0.1.0 nothex\n".into());
+        assert_eq!(e.line, 5);
+        assert!(e.msg.contains("40-character"), "{e}");
+        assert!(bad(format!("# @kora release: 0.1.0 v0.1.0 {}\n", SHA1.to_uppercase())).msg.contains("40-character"));
+        assert!(bad("# @kora release: 0.1.0\n".into()).msg.contains("must be"));
+        assert!(bad(format!("# @kora release: 0.1.0 v0.1.0 {SHA1} colour=red\n")).msg.contains("unexpected"));
+        let dup = bad(format!("# @kora release: 0.1.0 v0.1.0 {SHA1}\n# @kora release: 0.1.0 - {SHA2}\n"));
+        assert!(dup.msg.contains("release 0.1.0 is listed twice"), "{dup}");
+        assert!(bad("# @kora entryPage: index\n".into()).msg.contains("needs '@kora docsPath'"));
+        // every other key still errors when repeated
+        assert!(bad("# @kora title: A\n# @kora title: B\n".into()).msg.contains("appears twice"));
+    }
+
+    #[test]
+    fn ox_lib_dependencies_become_kora_lib() {
+        let other = block("# @kora dependsOn: [ox_lib, kora-lib, ox-lib]\n").replace("id: kora-lib", "id: other").replace("dest: ./resources/[kora]/a", "dest: ./resources/[kora]/b");
+        let r = Recipe::parse(&format!("{}\n{other}", block(""))).unwrap();
+        assert_eq!(r.resources[1].depends_on, ["kora-lib"]);
+    }
+
     #[test]
     fn text_outside_blocks_is_ignored() {
         let r = Recipe::parse("$engine: 3\ntasks:\n- action: move_path\n  src: ./a\n  dest: ./b\n# a prose comment\n").unwrap();
@@ -321,6 +462,8 @@ mod tests {
         let r = Recipe::embedded();
         assert!(r.resources.iter().any(|x| x.id == "kora-lib" && x.kind != RecipeKind::Dev));
         assert!(r.resources.iter().all(|x| x.active || !x.dest.is_empty()));
+        assert!(r.resources.iter().all(|x| !x.depends_on.iter().chain(&x.conflicts_with).any(|d| d == "ox-lib")));
+        assert!(!r.resources.iter().any(|x| x.id == "ox-lib"));
         // Every live and commented block survives the "everything live" view too.
         assert_eq!(Recipe::parse(&uncomment_all(EMBEDDED_SNAPSHOT)).unwrap().resources.len(), r.resources.len());
     }

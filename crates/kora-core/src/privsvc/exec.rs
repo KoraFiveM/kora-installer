@@ -64,6 +64,7 @@ pub const OVERRIDE_VARS: &[&str] = &[
     "KORA_TEST_FAIL_HEALTH",
     "KORA_MARIADB_HOME",
     "KORA_CATALOG",
+    "KORA_RECIPE_REF",
     "KORA_SERVICE_USER",
     "KORA_DB_HOST",
     "KORA_DB_PORT",

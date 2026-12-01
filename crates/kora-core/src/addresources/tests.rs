@@ -14,7 +14,7 @@ fn catalog() -> Catalog {
         {{"id":"kora-core","repository":"https://github.com/KoraFiveM/kora_core.git","path":"[kora]/kora_core","group":"kora","kind":"kora","branch":"dev","order":1,{rel}}},
         {{"id":"kora-new","repository":"https://github.com/KoraFiveM/kora_new.git","path":"[kora]/kora_new","group":"kora","kind":"kora","branch":"dev","order":2,{rel},"dependsOn":["compat-a"]}},
         {{"id":"compat-a","repository":"https://github.com/o/ca.git","path":"a","group":"compat","kind":"optional","branch":"main","order":3,"type":"compat",{rel}}},
-        {{"id":"ox-lib","repository":"https://github.com/KoraFiveM/compat.git","path":"[compat]/ox_lib","group":"compat","kind":"optional","branch":"main","order":6,"type":"compat","subpath":"ox_lib","latest":"1.0.0","versions":[{{"version":"1.0.0","commit":"{SHA}"}}]}},
+        {{"id":"qb-shim","repository":"https://github.com/KoraFiveM/compat.git","path":"[compat]/qb_shim","group":"compat","kind":"optional","branch":"main","order":6,"type":"compat","subpath":"qb_shim","latest":"1.0.0","versions":[{{"version":"1.0.0","commit":"{SHA}"}}]}},
         {{"id":"bridge-q","repository":"https://github.com/o/q.git","path":"q","group":"other","kind":"optional","branch":"main","order":4,"type":"bridge",{rel},"dependsOn":["compat-a"]}},
         {{"id":"acme-r","repository":"https://github.com/o/r.git","path":"r","group":"other","kind":"optional","branch":"main","order":5,"type":"creator","creator":"acme",{rel},"dependsOn":["bridge-q"]}}
         ]}}"#
@@ -275,18 +275,27 @@ fn a_folder_inside_another_clone_or_not_ours_is_refused() {
 fn a_subpath_resource_is_a_pinned_copy_of_one_folder_even_in_dev_mode() {
     let d = setup("ensure [kora]\n");
     let mut sf = server(d.path(), Mode::Development, Some("my-org"));
-    let p = plan(&catalog(), &sf, &["ox-lib".into()]).unwrap();
+    let p = plan(&catalog(), &sf, &["qb-shim".into()]).unwrap();
     assert_eq!(p.items.len(), 1);
     assert!(!p.items[0].fork && p.items[0].commit.as_deref() == Some(SHA) && p.items[0].third_party);
     let f = Fake::default();
     let out = execute(&f, &mut sf, &p, &mut |_| {}).unwrap();
     assert!(out.ok(), "{out:?}");
     assert!(f.forked.borrow().is_empty(), "nothing is forked for a copy");
-    let dest = d.path().join("resources/[compat]/ox_lib");
+    let dest = d.path().join("resources/[compat]/qb_shim");
     assert!(dest.join("fxmanifest.lua").is_file() && !dest.join(".git").exists());
     assert!(crate::installer::pinned::marker_matches(&dest, SHA));
     assert_eq!(std::fs::read_to_string(d.path().join("server.cfg")).unwrap(), "ensure [kora]\nensure [compat]\n");
     // already there: nothing to do the second time
     let saved = ServerFile::load(d.path()).unwrap();
-    assert!(plan(&catalog(), &saved, &["ox-lib".into()]).unwrap().is_empty());
+    assert!(plan(&catalog(), &saved, &["qb-shim".into()]).unwrap().is_empty());
+}
+
+#[test]
+fn a_real_ox_lib_folder_is_warned_about() {
+    let d = tempfile::tempdir().unwrap();
+    assert!(legacy_ox_lib_note(&d.path().join("resources")).is_none());
+    std::fs::create_dir_all(d.path().join("resources/[standalone]/ox_lib")).unwrap();
+    let n = legacy_ox_lib_note(&d.path().join("resources")).unwrap();
+    assert!(n.contains("kora_lib now provides ox_lib") && n.contains("ox_lib"), "{n}");
 }

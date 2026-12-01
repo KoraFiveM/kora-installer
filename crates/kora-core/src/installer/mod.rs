@@ -40,6 +40,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::catalog::{self, Catalog, Kind, Resource};
 use crate::problem::{codes, Action, Problem};
+use crate::recipe::files::RecipeFiles;
 use crate::steps::{rollback_plan, run_plan, Step, StepError};
 
 pub use http::HttpClient;
@@ -179,23 +180,31 @@ pub fn select_resources<'a>(cat: &'a Catalog, sel: &ResourceSelection, dev: bool
     Ok(ordered.into_iter().filter(|r| wanted.contains(&norm_id(&r.id))).collect())
 }
 
-/// Load the catalog per the request: explicit path/URL (must be valid), else the live default
-/// catalog and recipe (an error if they cannot be read). Returns the catalog and an optional note.
+/// Load the catalog per the request: an explicit recipe path/URL (must be valid), else the txAdmin recipe at the
+/// pinned ref ([`crate::recipe::RECIPE_REF`]). Returns the catalog and an optional note.
 pub fn load_catalog(req: &InstallRequest, hooks: &Hooks) -> Result<(Catalog, Option<String>)> {
     match req.catalog.as_deref() {
         Some(src) if src.starts_with("http://") || src.starts_with("https://") => {
-            let text = catalog::CatalogSource::fetch(&hooks.http, src).map_err(|e| Problem::generic(format!("could not fetch catalog {src}: {e}")))?;
-            Ok((Catalog::parse_validated(&text).map_err(|e| Problem::generic(e.to_string()))?, None))
+            let text = catalog::CatalogSource::fetch(&hooks.http, src).map_err(|e| Problem::generic(format!("could not fetch recipe {src}: {e}")))?;
+            Ok((catalog::from_recipe_text(&text).map_err(|e| Problem::generic(e.to_string()))?, None))
         }
         Some(path) => {
-            let text = std::fs::read_to_string(path).map_err(|e| Problem::generic(format!("could not read catalog {path}: {e}")))?;
-            Ok((Catalog::parse_validated(&text).map_err(|e| Problem::generic(e.to_string()))?, None))
+            let text = std::fs::read_to_string(path).map_err(|e| Problem::generic(format!("could not read recipe {path}: {e}")))?;
+            Ok((catalog::from_recipe_text(&text).map_err(|e| Problem::generic(e.to_string()))?, None))
         }
         None => {
-            let c = catalog::load(&hooks.http, catalog::CATALOG_URL).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
-            Ok((c, None))
+            let text = crate::recipe::files::load_recipe_text(&hooks.http).map_err(|e| Problem::generic(format!("could not read the Kora release list from GitHub: {e}")))?;
+            Ok((catalog::from_recipe_text(&text).map_err(|e| Problem::generic(e.to_string()))?, None))
         }
     }
+}
+
+/// The catalog and the recipe's four files for a real install. With `--catalog` the other three files are read from
+/// the folder of the given `recipe.yaml`.
+pub fn load_recipe(req: &InstallRequest, hooks: &Hooks) -> Result<(Catalog, RecipeFiles, Option<String>)> {
+    let (files, note) = crate::recipe::files::load(&hooks.http, req.catalog.as_deref()).map_err(|e| Problem::generic(format!("could not read the Kora recipe: {e}")))?;
+    let cat = catalog::from_recipe_text(&files.recipe).map_err(|e| Problem::generic(e.to_string()))?;
+    Ok((cat, files, note))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -327,6 +336,8 @@ pub struct Created {
 #[derive(Default)]
 pub(crate) struct Shared {
     pub catalog: Option<Catalog>,
+    /// `recipe.yaml`, `server.cfg`, `permissions.cfg` and `kora.sql` the catalog and the config files come from.
+    pub recipe: Option<RecipeFiles>,
     pub selected: Vec<Resource>,
     pub notes: Vec<String>,
     pub artifact_build: Option<u32>,
@@ -1179,11 +1190,14 @@ mod tests {
         assert_eq!(cat.find("kora-lib").unwrap().depends_on, ["kora-theme"]);
         let only = select_resources(&cat, &ResourceSelection::Only(vec!["kora_chat".into()]), false).unwrap();
         assert!(only.iter().any(|r| r.id == "kora-theme"), "kora-lib is always installed, so is its dependency");
-        let mut v: serde_json::Value = serde_json::from_str(catalog::EMBEDDED_SNAPSHOT).unwrap();
+        let mut v = serde_json::to_value(&cat).unwrap();
         for r in v["resources"].as_array_mut().unwrap() {
             r.as_object_mut().unwrap().remove("dependsOn");
         }
-        assert!(Catalog::parse_validated(&v.to_string()).is_ok(), "dependsOn is optional");
+        assert!(Catalog::parse(&v.to_string()).is_ok(), "dependsOn is optional");
+        // `ox_lib` selects kora-lib.
+        let only = select_resources(&cat, &ResourceSelection::Only(vec!["ox_lib".into()]), false).unwrap();
+        assert!(only.iter().any(|r| r.id == "kora-lib"));
     }
 
     #[test]

@@ -178,7 +178,7 @@ mod tests {
         let v = ensure_for_new(["[pre]/kora_lib", "[default-maps]/x", "[standalone]/y", "[kora]/z", "[pre]/other"]);
         assert_eq!(&v[..4], ["[pre]", "[default-maps]", "[standalone]", "[kora]"]);
         // The framework folder comes before [compat] (whose resources need kora_core), not just before [kora].
-        let v = ensure_for_new(["[compat]/qb-core", "[default-maps]/m", "[pre]/kora_core", "[standalone]/s", "[kora]/k"]);
+        let v = ensure_for_new(["[compat]/oxmysql", "[default-maps]/m", "[pre]/kora_core", "[standalone]/s", "[kora]/k"]);
         assert_eq!(v, ["[pre]", "[compat]", "[default-maps]", "[standalone]", "[kora]", "[addons]", "[streamedassets]"]);
         assert_eq!(v.last().unwrap(), "[streamedassets]");
         assert!(ensure_for_new(["loose_res"]).contains(&"loose_res".to_string()));

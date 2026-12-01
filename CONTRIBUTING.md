@@ -57,6 +57,10 @@ if you add or update a dependency.
 tests of `kora-core` itself get the temporary folder automatically.) `KORA_ALLOW_REAL_HOME=1` switches the guard off for a deliberate
 run. It guards the Kora folder only; a test that reads `HOME` directly is still on its own.
 
+## The txAdmin recipe
+
+The resource list, `server.cfg`, `permissions.cfg` and `kora.sql` live in KoraFiveM/txAdminRecipe; the installer holds no list or template of its own (see the README). A change to what gets installed or to the config files is a pull request there, followed by `scripts/update-recipe-snapshot.sh <ref>` here. The only text the installer adds is filling the txAdmin placeholders and switching on commented `ensure` lines (`crates/kora-core/src/recipe/render.rs`, `crates/kora-core/src/txadmin/mod.rs`).
+
 ## Adding a command
 
 `crates/kora-cli/src/main.rs` holds only the top-level `Cli` and `Command` enums, the process-level

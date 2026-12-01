@@ -124,7 +124,7 @@ pub(crate) struct InstallArgs {
     /// With --source fork: the GitHub user or organisation to fork into (`list` shows the choices; default: your own account). The old name --github-owner still works.
     #[arg(long = "fork-owner", alias = "github-owner", value_name = "LOGIN_OR_ORG")]
     pub(crate) github_owner: Option<String>,
-    /// Catalog file or URL (default: the live public catalog; there is no built-in copy). Env: KORA_CATALOG.
+    /// Path or URL of a recipe.yaml (default: the txAdminRecipe commit this installer is pinned to; env KORA_RECIPE_REF picks another ref). server.cfg, permissions.cfg and kora.sql are read from the same folder. Env: KORA_CATALOG.
     #[arg(long, hide = true)]
     pub(crate) catalog: Option<String>,
     /// Database admin user used once to create the new database + user (password: KORA_DB_ADMIN_PASSWORD).
@@ -154,7 +154,7 @@ pub(crate) struct InstallArgs {
     /// If a port is in use, silently use the next free one and say what changed.
     #[arg(long)]
     pub(crate) auto_ports: bool,
-    /// Server hostname shown in the server list (default: the server name).
+    /// Server hostname. Not written to server.cfg any more: the recipe leaves the listing name to the Cfx Portal (https://portal.cfx.re/servers).
     #[arg(long)]
     pub(crate) hostname: Option<String>,
     /// Pin the FiveM game build (e.g. 3258); default: the build the server ships with.

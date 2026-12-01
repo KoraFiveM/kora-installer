@@ -605,7 +605,8 @@ pub struct SystemProvisioner {
 impl Provisioner for SystemProvisioner {
     fn provision(&self, state_path: &Path) -> Result<crate::db::Credentials, Problem> {
         // The account host is 127.0.0.1 like the connection: a 'localhost' account does not match a TCP connection.
-        crate::db::provision(&crate::db::SystemRunner, &self.admin, "127.0.0.1", "127.0.0.1", state_path).map_err(Problem::from)
+        let kora_sql = crate::recipe::files::load_kora_sql(&crate::installer::HttpClient::default()).map_err(|e| Problem::generic(format!("could not read the Kora database script: {e}")))?;
+        crate::db::provision(&crate::db::SystemRunner, &self.admin, "127.0.0.1", "127.0.0.1", state_path, &kora_sql).map_err(Problem::from)
     }
     fn drop_made(&self, state_path: &Path) {
         if let Ok(mut st) = crate::db::ProvisionState::load(state_path) {
