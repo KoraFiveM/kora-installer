@@ -5,6 +5,9 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Switching a server to "latest changes" no longer marks every resource "Needs attention".** A server installed without your own copies (clones) has only `origin`, but checking for the latest changes fetched `upstream`, so every resource failed with "'upstream' does not appear to be a git repository". Kora now adds `upstream` with the same address as `origin` when it is missing. A resource still on a release commit (no branch) is no longer treated as being on another branch, and updating it puts it back on its branch.
+
 ## [0.9.6] - 2026-12-01
 
 The txAdmin recipe is the single source of the resource list and the server files.

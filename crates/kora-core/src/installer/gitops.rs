@@ -44,6 +44,9 @@ impl<R: CommandRunner> GitCli<R> {
 
 /// One fetch. A connection that goes quiet for 30 s is abandoned, so one dead remote cannot hold the whole check.
 fn fetch_with(r: &dyn CommandRunner, repo: &Path, remote: &str) -> GitResult<()> {
+    if remote == "upstream" {
+        git::ensure_upstream_remote(r, repo).map_err(gerr)?;
+    }
     let args = ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30", "fetch", remote];
     let o = r.run("git", &args, Some(repo)).map_err(gerr)?;
     if o.ok() {
@@ -77,6 +80,7 @@ fn note_fetched(p: &Path, r: &GitResult<()>) {
 
 impl<R: CommandRunner> GitOps for GitCli<R> {
     fn fetch(&self, repo: &Path) -> GitResult<()> {
+        git::ensure_upstream_remote(&self.0, repo).map_err(gerr)?;
         self.git(repo, &["fetch", "upstream"]).map(|_| ())
     }
     fn head_commit(&self, repo: &Path, rev: &str) -> GitResult<String> {
@@ -86,6 +90,21 @@ impl<R: CommandRunner> GitOps for GitCli<R> {
         Ok(self.git(repo, &["rev-parse", rev])?.stdout.trim().to_string())
     }
     fn fast_forward(&self, repo: &Path, upstream: &str) -> GitResult<()> {
+        // A server that followed released versions sits on a release commit with no branch. Following the latest
+        // changes puts it back on the branch, so later updates and the person's own commits land there.
+        if let Some(branch) = upstream.strip_prefix("upstream/") {
+            if self.current_branch(repo)?.as_deref() == Some("HEAD") {
+                let local = format!("refs/heads/{branch}");
+                if !self.has_ref(repo, &local) {
+                    return self.git(repo, &["checkout", "-b", branch, upstream]).map(|_| ());
+                }
+                // The local branch has nothing the new version lacks: switch to it, then fast-forward it below.
+                if self.is_ancestor(repo, &local, upstream)? {
+                    self.git(repo, &["checkout", branch])?;
+                }
+                // Otherwise it has commits of its own: leave it alone and move only the detached checkout.
+            }
+        }
         self.git(repo, &["merge", "--ff-only", upstream]).map(|_| ())
     }
     fn reset_to(&self, repo: &Path, commit: &str) -> GitResult<()> {
@@ -663,6 +682,44 @@ mod tests {
         r.run("git", &["status"], None).unwrap();
         r.run("gh", &["auth", "status"], None).unwrap();
         assert_eq!(*r.0 .0.borrow(), vec!["git -c safe.directory=* status", "gh auth status"]);
+    }
+
+    /// A clone install (only `origin`, the original repository) pinned to a release, then switched to latest: the check
+    /// adds `upstream`, does not call the detached release checkout "another branch", and the update puts it on the branch.
+    #[test]
+    fn a_released_clone_switched_to_latest_follows_the_branch() {
+        let t = tempfile::tempdir().unwrap();
+        let up = t.path().join("up");
+        std::fs::create_dir(&up).unwrap();
+        sh(&up, &["init", "-q", "-b", "main"]);
+        std::fs::write(up.join("a"), "1").unwrap();
+        sh(&up, &["add", "."]);
+        sh(&up, &["commit", "-qm", "release"]);
+        let clone = t.path().join("clone");
+        sh(t.path(), &["clone", "-q", up.to_str().unwrap(), clone.to_str().unwrap()]);
+        let g = GitCli::default();
+        let release = g.head_commit(&clone, "HEAD").unwrap();
+        sh(&clone, &["checkout", "-q", "--detach", &release]);
+        std::fs::write(up.join("a"), "2").unwrap();
+        sh(&up, &["commit", "-qam", "after the release"]);
+
+        assert!(g.remote_slug(&clone, "upstream").is_none() && g.git(&clone, &["remote", "get-url", "upstream"]).is_err());
+        let fetched = g.fetch_many(&[&UpdateTarget { id: "x".into(), path: clone.clone(), upstream_ref: "upstream/main".into(), class: ResourceClass::Other }], FetchMode::Fresh);
+        assert!(fetched[0].is_ok(), "{fetched:?}");
+        let url = |r: &str| g.git(&clone, &["remote", "get-url", r]).unwrap().stdout.trim().to_string();
+        assert_eq!(url("upstream"), url("origin"));
+        assert_eq!(g.behind_count(&clone, "upstream/main").unwrap(), 1);
+        assert_eq!(update::off_branch(&g, &clone, "upstream/main"), None, "a detached release checkout is not another branch");
+
+        g.fast_forward(&clone, "upstream/main").unwrap();
+        assert_eq!(g.current_branch(&clone).unwrap().as_deref(), Some("main"));
+        assert_eq!(g.head_commit(&clone, "HEAD").unwrap(), g.head_commit(&clone, "upstream/main").unwrap());
+        // Present already: nothing changes the second time.
+        git::ensure_upstream_remote(&git::SystemRunner, &clone).unwrap();
+        assert_eq!(url("upstream"), url("origin"));
+        // A named branch other than the followed one is still left alone.
+        sh(&clone, &["checkout", "-q", "-b", "mine"]);
+        assert_eq!(update::off_branch(&g, &clone, "upstream/main"), Some("mine".into()));
     }
 
     #[test]

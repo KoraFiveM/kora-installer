@@ -280,8 +280,10 @@ impl UpdatePlan {
 /// always something a person put there on purpose.
 pub(crate) fn off_branch(git: &dyn GitOps, path: &Path, followed: &str) -> Option<String> {
     match followed.strip_prefix("upstream/") {
+        // Detached (`HEAD`) is where a released-versions checkout sits; switched to latest, it follows the branch
+        // (the fast-forward puts it back on it). Only a named other branch is someone's choice.
         Some(want) => match git.current_branch(path) {
-            Ok(Some(cur)) if cur != want => Some(cur),
+            Ok(Some(cur)) if cur != want && cur != "HEAD" => Some(cur),
             _ => None,
         },
         None if git.pinned_releases() => git.current_branch(path).ok().flatten().filter(|cur| cur != "HEAD"),
