@@ -5,6 +5,13 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-02
+
+New servers follow the latest changes, and switching an existing server to them works.
+
+### Changed
+- **New installs follow the latest changes by default**, plain clones included. `installer::resolve` defaults `versions` to `latest` whatever the source; the install wizard starts on (and recommends) "Latest changes", and `kora install` without `--versions` follows the latest changes. `--versions released`, the wizard option and the server's **Which versions** card still pin to releases. The old `mode` spelling is unchanged (`prod` = clone + released), so saved records and old requests read as before.
+
 ### Fixed
 - **Switching a server to "latest changes" no longer marks every resource "Needs attention".** A server installed without your own copies (clones) has only `origin`, but checking for the latest changes fetched `upstream`, so every resource failed with "'upstream' does not appear to be a git repository". Kora now adds `upstream` with the same address as `origin` when it is missing. A resource still on a release commit (no branch) is no longer treated as being on another branch, and updating it puts it back on its branch.
 

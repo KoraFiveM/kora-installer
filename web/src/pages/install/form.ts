@@ -9,9 +9,9 @@ export { styleOfMode }
 export type ArtifactChoice = 'recommended' | 'pick' | 'custom'
 
 
-/** What "Which versions" starts as for a source: released for plain clones, the latest changes for your own copies. */
-export function defaultVersions(source: Source): Versions {
-  return source === 'fork' ? 'latest' : 'released'
+/** What "Which versions" starts as: the latest changes, for plain clones and your own copies alike. Released versions are opt-in. */
+export function defaultVersions(): Versions {
+  return 'latest'
 }
 
 export interface WizardForm {
@@ -116,7 +116,7 @@ export function suggestKeyName(keys: SavedKey[]): string {
 export function initialForm(d: InstallDefaults, keys: SavedKey[] = []): WizardForm {
   const cfxId = d.profile?.cfx_identifier ?? null
   return {
-    source: 'clone', versions: 'released', versionsTouched: false, name: d.name, dir: d.dir, dirTouched: false, hostname: d.hostname,
+    source: 'clone', versions: defaultVersions(), versionsTouched: false, name: d.name, dir: d.dir, dirTouched: false, hostname: d.hostname,
     game: String(d.ports.game), tx: String(d.ports.txadmin),
     artifact: 'recommended', artifactBuild: null, artifactUrl: '', gameBuild: '',
     resourcesAll: true, resourceIds: [],
@@ -134,7 +134,7 @@ export function initialForm(d: InstallDefaults, keys: SavedKey[] = []): WizardFo
 function resolveSaved(s: SavedInstall, f: WizardForm): Pick<WizardForm, 'source' | 'versions' | 'versionsTouched'> {
   const old = s.mode ? styleOfMode(s.mode) : null
   const source = s.source ?? old?.source ?? f.source
-  return { source, versions: s.versions ?? old?.versions ?? defaultVersions(source), versionsTouched: true }
+  return { source, versions: s.versions ?? old?.versions ?? defaultVersions(), versionsTouched: true }
 }
 
 /** Fill the form from answers saved by an install that stopped part-way (never contains secrets). */

@@ -26,9 +26,9 @@ export interface StepProps {
   defaultsDir: string
 }
 
-/** Choosing the source also moves "Which versions" to its usual answer, until the person has chosen versions themselves. */
+/** Choosing the source keeps "Which versions" on its default, until the person has chosen versions themselves. */
 export function sourcePatch(f: WizardForm, source: Source): Partial<WizardForm> {
-  return { source, ...(f.versionsTouched ? {} : { versions: defaultVersions(source) }) }
+  return { source, ...(f.versionsTouched ? {} : { versions: defaultVersions() }) }
 }
 
 export function SourceStep({ f, set }: StepProps) {
@@ -45,8 +45,8 @@ export function VersionsStep({ f, set }: StepProps) {
   return (
     <fieldset className="space-y-3">
       <legend className="mb-2 text-sm text-muted-foreground">{t('install.steps.whichVersionsShouldServer')}</legend>
-      <Radio name="versions" checked={f.versions === 'released'} onChange={() => set({ versions: 'released', versionsTouched: true })} label={t('install.steps.releasedVersionsRecommendedSta')} hint={t('install.steps.everyResourcePinnedTested')} />
       <Radio name="versions" checked={f.versions === 'latest'} onChange={() => set({ versions: 'latest', versionsTouched: true })} label={t('install.steps.latestChangesMainBranch')} hint={t('install.steps.everyResourceFollowsNewest')} />
+      <Radio name="versions" checked={f.versions === 'released'} onChange={() => set({ versions: 'released', versionsTouched: true })} label={t('install.steps.releasedVersionsRecommendedSta')} hint={t('install.steps.everyResourcePinnedTested')} />
       <p className="text-xs text-muted-foreground">{t('install.steps.changeLaterServersSettings')}</p>
     </fieldset>
   )

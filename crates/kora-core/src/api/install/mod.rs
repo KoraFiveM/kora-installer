@@ -926,7 +926,9 @@ mod tests {
             let r = build_request(&w).unwrap();
             (r.source(), r.versions(), r.mode)
         };
-        assert_eq!(pick(None, None, None), (Source::Clone, Versions::Released, Mode::Production));
+        assert_eq!(pick(None, None, None), (Source::Clone, Versions::Latest, Mode::Development));
+        assert_eq!(pick(None, Some(Source::Clone), None), (Source::Clone, Versions::Latest, Mode::Development));
+        assert_eq!(pick(None, None, Some(Versions::Released)), (Source::Clone, Versions::Released, Mode::Production));
         assert_eq!(pick(Some(Mode::Development), None, None), (Source::Fork, Versions::Latest, Mode::Development));
         assert_eq!(pick(None, Some(Source::Fork), None), (Source::Fork, Versions::Latest, Mode::Development));
         assert_eq!(pick(Some(Mode::Production), Some(Source::Fork), None), (Source::Fork, Versions::Released, Mode::Production));

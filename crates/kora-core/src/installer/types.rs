@@ -118,15 +118,12 @@ pub fn style(mode: Mode, source: Option<Source>, versions: Option<Versions>) -> 
 }
 
 /// What an install asks for, from whichever spelling it used (the old `mode`, the new `source` / `versions`, or both).
-/// A new field wins over `mode`. With nothing at all: plain clones of released versions. With only a `source`, the
-/// versions default from it: released for clones, the latest changes for your own copies (the old behaviour).
+/// A new field wins over `mode`. With nothing at all: plain clones that follow the latest changes. Without `versions`,
+/// every new install follows the latest changes, clones and your own copies alike; released versions are opt-in.
 pub fn resolve(mode: Option<Mode>, source: Option<Source>, versions: Option<Versions>) -> (Source, Versions) {
     match mode {
         Some(m) => style(m, source, versions),
-        None => {
-            let s = source.unwrap_or(Source::Clone);
-            (s, versions.unwrap_or(if s == Source::Fork { Versions::Latest } else { Versions::Released }))
-        }
+        None => (source.unwrap_or(Source::Clone), versions.unwrap_or(Versions::Latest)),
     }
 }
 
