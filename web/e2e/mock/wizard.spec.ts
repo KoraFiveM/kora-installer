@@ -4,7 +4,7 @@ const installButton = (page: import('@playwright/test').Page) => page.getByRole(
 const next = (page: import('@playwright/test').Page) => page.getByRole('button', { name: 'Next' })
 
 test.describe('install wizard: the happy paths', () => {
-  test('plain copies of released versions: licence key, name, summary, install, finished page', async ({ page, open, scan }) => {
+  test('plain copies following the latest changes: licence key, name, summary, install, finished page', async ({ page, open, scan }) => {
     await open('/install')
     await expect(page.getByRole('heading', { name: 'Your licence key' })).toBeVisible()
     // A saved key is picked already (the setup checklist needed one), so Next is ready.
@@ -12,7 +12,7 @@ test.describe('install wizard: the happy paths', () => {
     await scan('wizard: licence key')
     await toSummary(page, 'friday-night')
     await expect(page.getByText("Kora's resources as they are (plain copies)")).toBeVisible()
-    await expect(page.getByText('Released versions (stable)')).toBeVisible()
+    await expect(page.getByText('Latest changes (the main branch)')).toBeVisible()
     await expect(page.getByText('/srv/fivem/friday-night')).toBeVisible()
     await scan('wizard: summary')
 
@@ -37,9 +37,9 @@ test.describe('install wizard: the happy paths', () => {
     await next(page).click()
     await page.getByRole('button', { name: 'Choose where they come from' }).click()
     await expect(page.getByLabel(/Kora's resources as they are/)).toBeChecked()
-    await expect(page.getByLabel(/Released versions/)).toBeChecked()
+    await expect(page.getByLabel(/Latest changes/)).toBeChecked()
     await page.getByLabel(/Make my own copies on GitHub/).check()
-    // The versions follow the usual answer for your own copies until you choose versions yourself.
+    // Your own copies follow the latest changes too.
     await expect(page.getByLabel(/Latest changes/)).toBeChecked()
     await expect(page.getByText('3. GitHub')).toBeVisible()
     await next(page).click()
