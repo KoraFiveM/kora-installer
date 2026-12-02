@@ -28,8 +28,8 @@ export function VersionsCard({ server: s }: { server: ServerDetail }) {
         <p className="text-sm text-muted-foreground">{t('servers.versionsCard.resourcesHereValueSets', { style: s.source })}</p>
         <fieldset className="space-y-2">
           <legend className="sr-only">{t('servers.versionsCard.whichVersionsServerFollows')}</legend>
-          <Radio name="versions-setting" checked={pick === 'released'} onChange={() => setPick('released')} label={t('servers.versionsCard.releasedVersionsRecommendedSta')} hint={t('servers.versionsCard.eachResourcePinnedTested')} />
           <Radio name="versions-setting" checked={pick === 'latest'} onChange={() => setPick('latest')} label={t('servers.versionsCard.latestChangesMainBranch')} hint={t('servers.versionsCard.eachResourceFollowsNewest')} />
+          <Radio name="versions-setting" checked={pick === 'released'} onChange={() => setPick('released')} label={t('servers.versionsCard.releasedVersionsRecommendedSta')} hint={t('servers.versionsCard.eachResourcePinnedTested')} />
         </fieldset>
         <Button disabled={pick === s.versions || save.isPending || !!blocked} title={blocked ?? undefined} onClick={() => save.mutate()}>{t('servers.versionsCard.save')}</Button>
         {save.data && <Alert tone="info">{save.data.message}</Alert>}

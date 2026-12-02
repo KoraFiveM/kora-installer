@@ -150,7 +150,7 @@ assert_eq "a file made inside the container is the person's" "$ME" "$(stat -c %U
 assert "and the person can delete it" rm "$D/from-container.txt"
 assert "the console copy exists and has the server's output" bash -c "[ -s '$D/.kora/console.log' ]"
 kora status
-assert_matches "status shows the server running" "$OUT" "$NAME[[:space:]]+clone, released[[:space:]]+$GAME_PORT[[:space:]]+$TX_PORT[[:space:]]+running"
+assert_matches "status shows the server running" "$OUT" "$NAME[[:space:]]+clone, latest[[:space:]]+$GAME_PORT[[:space:]]+$TX_PORT[[:space:]]+running"
 assert_contains "status says how it runs" "$OUT" "runs in a container ($ENGINE"
 
 step "5. stop / start / restart through Kora"

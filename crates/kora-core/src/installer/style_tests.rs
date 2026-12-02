@@ -32,7 +32,11 @@ fn the_old_mode_maps_to_the_two_settings() {
 
 #[test]
 fn a_request_with_only_new_fields_gets_sensible_defaults() {
-    assert_eq!(resolve(None, None, None), (Source::Clone, Versions::Released));
+    assert_eq!(resolve(None, None, None), (Source::Clone, Versions::Latest));
+    assert_eq!(resolve(None, Some(Source::Clone), None), (Source::Clone, Versions::Latest));
+    assert_eq!(resolve(None, None, Some(Versions::Released)), (Source::Clone, Versions::Released));
+    // The old spelling still reads as before.
+    assert_eq!(resolve(Some(Mode::Production), None, None), (Source::Clone, Versions::Released));
     assert_eq!(resolve(None, Some(Source::Fork), None), (Source::Fork, Versions::Latest));
     assert_eq!(resolve(None, Some(Source::Clone), Some(Versions::Latest)), (Source::Clone, Versions::Latest));
     assert_eq!(resolve(Some(Mode::Development), None, None), (Source::Fork, Versions::Latest));

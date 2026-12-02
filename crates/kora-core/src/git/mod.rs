@@ -1287,6 +1287,23 @@ pub fn clone_from_fork(r: &dyn CommandRunner, fork: &str, upstream: &str, dest: 
     Ok(())
 }
 
+/// A plain clone of the original repository (no fork, so only `origin`, which already is the original) gets an
+/// `upstream` remote with origin's address. Following the latest changes compares against `upstream/<branch>`; without
+/// this, a clone install (or a released-versions server switched to latest) failed every check with "'upstream' does not
+/// appear to be a git repository". Does nothing when `upstream` exists or there is no `origin`. Never touches files.
+pub fn ensure_upstream_remote(r: &dyn CommandRunner, repo: &Path) -> Result<()> {
+    if run(r, "git", &["remote", "get-url", "upstream"], Some(repo))?.ok() {
+        return Ok(());
+    }
+    let o = run(r, "git", &["remote", "get-url", "origin"], Some(repo))?;
+    let url = o.stdout.trim();
+    if !o.ok() || url.is_empty() {
+        return Ok(());
+    }
+    run_ok(r, "git", &["remote", "add", "upstream", url], Some(repo))?;
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RepoState {
     UpToDate,
@@ -1484,7 +1501,7 @@ pub fn clone_default_head(r: &dyn CommandRunner, repo: &str, dest: &Path, waitin
     let url = format!("https://github.com/{repo}.git");
     let d = dest.to_string_lossy();
     run_throttled(r, &["clone", "--depth", "1", &url, &d], None, &|| drop(std::fs::remove_dir_all(dest)), waiting)?;
-    Ok(())
+    ensure_upstream_remote(r, dest)
 }
 
 /// Prod update: move an existing pinned clone to a newer pinned commit. No network when the

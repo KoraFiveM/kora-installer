@@ -41,7 +41,7 @@ const installButton = () => screen.getByRole('button', { name: 'Install the serv
 async function defaultBody(): Promise<InstallRequest> {
   const d = await api.installs.defaults()
   return {
-    source: 'clone', versions: 'released', name: d.name, dir: d.dir, hostname: d.hostname, license_key: KEY, ports: d.ports, txadmin_public: false,
+    source: 'clone', versions: 'latest', name: d.name, dir: d.dir, hostname: d.hostname, license_key: KEY, ports: d.ports, txadmin_public: false,
     artifact_url: null, game_build: null, resources: 'all', db: 'install_if_missing', service: true, firewall: true, github_owner: null,
     dry_run: false, db_admin: null, start: true, cfx_identifier: 'fivem:4465268',
     // A pasted key is saved by default (under "Main" when nothing is saved yet).
@@ -102,12 +102,12 @@ describe('Install wizard: the short path', () => {
     expect(screen.getByLabelText('Server name')).toHaveValue(want.name)
     expect(screen.getByText(want.dir)).toBeInTheDocument()
     expect(screen.queryByLabelText('Server folder')).not.toBeInTheDocument()
-    expect(screen.getByText(/plain copies of the originals, at released versions/)).toBeInTheDocument()
+    expect(screen.getByText(/plain copies of the originals, following the latest changes/)).toBeInTheDocument()
     await next(user)
 
     // 3. Check and install: every suggested answer, in plain words, each with Change.
     expect(await heading('Check and install')).toBeInTheDocument()
-    for (const text of [/Provided \(hidden\)/, "Kora's resources as they are (plain copies)", 'Released versions (stable)', want.name, want.dir, `Game ${want.ports.game}, txAdmin ${want.ports.txadmin}`, 'Recommended', 'Everything', 'Set up for me', 'Automatic', 'Open the game port', 'Yes', 'JSixty (fivem:4465268). Remembered from your last install.']) {
+    for (const text of [/Provided \(hidden\)/, "Kora's resources as they are (plain copies)", 'Latest changes (the main branch)', want.name, want.dir, `Game ${want.ports.game}, txAdmin ${want.ports.txadmin}`, 'Recommended', 'Everything', 'Set up for me', 'Automatic', 'Open the game port', 'Yes', 'JSixty (fivem:4465268). Remembered from your last install.']) {
       expect(screen.getByText(text)).toBeInTheDocument()
     }
     for (const row of ['Licence key', 'Resources come from', 'Versions', 'Name', 'Folder', 'Ports', 'FiveM server build', 'Resources', 'Database', 'Firewall', 'Background service', 'Sign in to txAdmin with your Cfx.re account']) {
@@ -206,9 +206,9 @@ describe('Install wizard: the short path', () => {
     await next(user)
     await user.click(await screen.findByRole('button', { name: 'Choose where they come from' }))
     expect(screen.getByLabelText(/Kora's resources as they are/)).toBeChecked()
-    expect(screen.getByLabelText(/Released versions/)).toBeChecked()
+    expect(screen.getByLabelText(/Latest changes/)).toBeChecked()
     await user.click(screen.getByLabelText(/Make my own copies on GitHub/))
-    // Choosing your own copies moves the versions to the usual answer for them, until the person picks versions.
+    // Your own copies follow the latest changes too.
     expect(screen.getByLabelText(/Latest changes/)).toBeChecked()
     expect(screen.getByText('3. GitHub')).toBeInTheDocument()
     expect(screen.getByText('4. Check and install')).toBeInTheDocument()
@@ -259,7 +259,7 @@ describe('Install wizard: every step', () => {
     expect(screen.getByLabelText(/Kora's resources as they are/)).toBeChecked()
     await next(user)
     await see('Which versions')
-    expect(screen.getByLabelText(/Released versions/)).toBeChecked()
+    expect(screen.getByLabelText(/Latest changes/)).toBeChecked()
     await next(user)
     await see('Name your server')
     expect(screen.getByLabelText('Server folder')).toHaveValue(want.dir)

@@ -219,7 +219,7 @@ test.describe('the page of a resource', () => {
   test('"Which versions" can be changed later, and nothing moves', async ({ page, open }) => {
     await open('/servers/kora-live?tab=resources')
     await expect(page.getByRole('heading', { name: 'Which versions' })).toBeVisible()
-    await page.getByLabel(/Latest changes \(the main branch\)/).check()
+    await page.getByLabel(/Latest changes \(recommended, the main branch\)/).check()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText(/nothing has changed yet/)).toBeVisible()
   })

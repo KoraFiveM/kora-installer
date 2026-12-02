@@ -66,7 +66,7 @@ pub(crate) struct InstallArgs {
     /// Where the resources come from: clone = plain clones of the originals (no GitHub account needed), fork = your own copies on GitHub.
     #[arg(long, value_enum)]
     pub(crate) source: Option<SourceArg>,
-    /// Which versions the server follows: released = pinned to released versions (the default for clone), latest = the latest changes of the main branch (the default for fork).
+    /// Which versions the server follows: latest = the latest changes of the main branch (the default), released = pinned to released versions.
     #[arg(long, value_enum)]
     pub(crate) versions: Option<VersionsArg>,
     /// Cfx.re license key (prefer the CFX_LICENSE_KEY environment variable).

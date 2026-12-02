@@ -1,3 +1,16 @@
+## Kora Installer v0.9.7
+
+New servers follow the latest changes, and switching an existing server to them works.
+
+### Changed
+- **New installs follow the latest changes by default.** Every resource is installed from the newest commit of its main branch instead of the last release, so you get fixes as soon as they land. This applies to plain clones too (before, only your own copies did). Released versions are still there: pick them in the install wizard, pass `--versions released` to `kora install`, or change it later under the server's **Which versions** setting. A server installed with a background service also gets the daily 04:00 automatic update, as servers following the latest changes always have. Existing servers keep their setting.
+
+### Fixed
+- **"Which versions: latest" no longer marks every resource "Needs attention".** On a server installed with released versions and without your own GitHub copies, switching to the latest changes and checking for updates failed for every resource with "'upstream' does not appear to be a git repository". Kora now sets up what it needs by itself on the next check, then shows the new commits as normal updates. Updating puts each resource back on its branch (`main`), so your own commits land there. A resource you put on another branch yourself is still left alone.
+
+### Install and update
+Run `kora self-update`, or use the install lines from the 0.8.0 notes below (MSI, `install.ps1`, .deb or `install.sh`). Your servers keep working. `kora panel restart` loads the new version of the background panel. Then press **Check** on the Updates page again.
+
 ## Kora Installer v0.9.6
 
 The txAdmin recipe is the single source of the resource list and the server files.

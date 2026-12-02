@@ -69,7 +69,7 @@ Options:
           [possible values: clone, fork]
 
       --versions <VERSIONS>
-          Which versions the server follows: released = pinned to released versions (the default for clone), latest = the latest changes of the main branch (the default for fork)
+          Which versions the server follows: latest = the latest changes of the main branch (the default), released = pinned to released versions
           
           [possible values: released, latest]
 
