@@ -75,6 +75,11 @@ fn release_pin<'a>(sf: &ServerFile, rec: &'a ResourceRecord) -> Option<&'a str> 
     (sf.versions() == Versions::Released && !rec.third_party).then_some(rec.commit.as_deref()).flatten()
 }
 
+/// Following the latest changes: the commit Kora last installed for this resource, if it recorded one.
+fn left_release<'a>(sf: &ServerFile, rec: &'a ResourceRecord) -> Option<&'a str> {
+    (sf.versions() == Versions::Latest && !rec.third_party).then_some(rec.commit.as_deref()).flatten().filter(|c| !c.is_empty())
+}
+
 pub(crate) fn find<'a>(sf: &'a ServerFile, name: &str) -> PResult<&'a ResourceRecord> {
     let n = normalize_id(name);
     sf.resources.iter().find(|r| normalize_id(&r.id) == n || r.path == name).ok_or_else(|| Problem::generic(format!("This server has no resource called '{name}'.")))
@@ -189,6 +194,15 @@ fn row_of(r: &dyn CommandRunner, sf: &ServerFile, rec: &ResourceRecord) -> Resou
                 } else if w.kind == Kind::Default {
                     row.state = State::Branch;
                     row.label = format!("branch {} (the latest changes)", rec.branch);
+                }
+            } else if let Some(pin) = left_release(sf, rec) {
+                // Switched from released versions to the latest changes: the release Kora installed is still checked
+                // out until the next update moves it onto the branch (`update::off_branch` treats it the same). Not a
+                // single commit someone chose, so not "not on its normal version".
+                let head = gb::head_commit(r, &dir).unwrap_or_default();
+                if w.kind == Kind::Detached && !head.is_empty() && (head.starts_with(pin) || pin.starts_with(&head)) {
+                    row.state = State::Default;
+                    row.label = format!("the released version ({}); the next update moves it to {}", &pin[..pin.len().min(7)], rec.branch);
                 }
             }
             row.changed_count = w.changed_count;
