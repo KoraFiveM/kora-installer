@@ -324,6 +324,26 @@ fn changing_the_files_is_remembered_until_a_restart() {
 }
 
 #[test]
+fn switched_to_latest_the_release_left_checked_out_is_not_a_single_commit_someone_chose() {
+    let mut s = server(Mode::Development);
+    let dir = path_of(&s, 0);
+    let rev = |r: &str| String::from_utf8(Command::new("git").args(["rev-parse", r]).current_dir(&dir).output().unwrap().stdout).unwrap().trim().to_string();
+    let release = rev("HEAD");
+    sh(&dir, &["commit", "-q", "--allow-empty", "-m", "newer"]);
+    sh(&dir, &["checkout", "-q", "--detach", &release]);
+    // No release recorded: a single commit someone checked out.
+    assert_eq!(overview(&SystemRunner, &s.sf).unwrap()[0].state, State::Detached);
+    // The release Kora installed before the server was switched to the latest changes: normal until the next update.
+    s.sf.resources[0].commit = Some(release.clone());
+    let row = &overview(&SystemRunner, &s.sf).unwrap()[0];
+    assert_eq!(row.state, State::Default, "{}", row.label);
+    assert!(row.label.contains(&release[..7]) && row.label.contains("next update"), "{}", row.label);
+    // Another commit than that release: still someone's choice.
+    sh(&dir, &["checkout", "-q", "--detach", &rev("dev")]);
+    assert_eq!(overview(&SystemRunner, &s.sf).unwrap()[0].state, State::Detached);
+}
+
+#[test]
 fn on_released_versions_the_pinned_commit_is_the_normal_version() {
     let mut s = server(Mode::Production);
     let dir = path_of(&s, 0);
