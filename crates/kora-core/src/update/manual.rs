@@ -767,6 +767,9 @@ pub fn apply_with_hints(
     // A version that had to be rolled back is not retried by the nightly update; one that worked is released.
     super::record_holds(&server.dir, &the_plan, &report);
     super::prune_snapshots(&server.dir, super::KEEP_SNAPSHOTS);
+    // kora_lib patches legacy manifests itself; make sure server.cfg runs its grants file and that the file covers
+    // every resource it will patch, so nothing needs a hand-written grant.
+    report.notes.extend(crate::installer::grants::apply_notes(&server.dir, &server.resources));
 
     for (id, why) in &report.skipped {
         sink(UpdateEvent::Resource { id: id.clone(), state: format!("skipped: {}", why.text()) });
