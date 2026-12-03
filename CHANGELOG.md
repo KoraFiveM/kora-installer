@@ -5,6 +5,10 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.10] - 2026-12-03
+
+Legacy resources keep their manifests: nothing is patched, and no write grants are needed.
+
 ### Changed
 - **kora_lib no longer patches manifests, and Kora cleans up after it.** FXServer resolves `@name/file` includes and `dependency` lines through `provide`, so legacy resources keep their manifests: kora_lib provides `ox_lib` and `PolyZone`, kora_core `qb-core`, kora_sql `oxmysql` and `mysql-async`. On a server whose kora_lib has no `server/ox_patcher.lua`, every update and add-resources now replaces the live `exec .../kora_lib/grants.cfg` line in `server.cfg` with a one-line note, deletes `grants.cfg`, and puts back each manifest the patcher rewrote from its `.kora-orig` backup, but only when every difference is one the patcher makes (a manifest edited after patching is left alone and named in the report) (`installer::grants::cleanup`). A server still on a kora_lib with the patcher (it was only ever on kora_lib's main branch, 2026-11-30 to 2026-12-03) keeps getting the grants it needs.
 - **The built-in recipe is pinned to `cee13b00`**, whose `server.cfg` no longer has the `grants.cfg` exec line or commented `add_filesystem_permission` lines. The installer no longer switches those lines on for installed resources (`recipe::render::enable_grant_lines`, `ServerConfig::installed` and `installed_resource_names` are removed).
