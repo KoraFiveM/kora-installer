@@ -1,3 +1,15 @@
+## Kora Installer v0.9.10
+
+Legacy resources keep their manifests: nothing is patched, and no write grants are needed.
+
+### Changed
+- **No more manifest patching.** Resources written for ox_lib, qb-core, PolyZone, oxmysql or mysql-async now run with their manifests exactly as they are. FXServer finds `@ox_lib/init.lua` and `@PolyZone/...` in kora_lib, `@qb-core/...` in kora_core, and `@oxmysql/lib/MySQL.lua` and `@mysql-async/lib/MySQL.lua` in kora_sql, because those resources stand in for the old names. Nothing has to be granted, and a resource you copy in works on its first start.
+- **Kora tidies up after the old patcher.** When you update a server whose kora_lib no longer patches manifests, Kora removes the `exec resources/[kora]/kora_lib/grants.cfg` line from `server.cfg` (leaving a one-line note), deletes `grants.cfg`, and puts back the original manifest of each resource the patcher changed. A manifest you edited after it was patched is left alone, and the update report names it so you can compare it with its `.kora-orig` backup.
+- New servers no longer get the `grants.cfg` line in `server.cfg`.
+
+### Install and update
+Run `kora self-update`, then `kora panel restart` to load the new version of the background panel. Then update your servers: they get the new kora_lib, kora_core and kora_sql, and the tidy-up runs at the same time.
+
 ## Kora Installer v0.9.9
 
 Legacy resources that use oxmysql, mysql-async or ox_lib work without placeholder resources or hand-written grants.
