@@ -377,7 +377,12 @@ pub fn service_control(name: &str, action: crate::service::ControlAction) -> Res
     if service_state(name)? == ServiceState::NotInstalled {
         return Err(Problem::generic(format!("'{name}' has no background service. Install with --service (as administrator), or run `kora service-host {name}` in a terminal.")));
     }
-    let server = service_for(name)?;
+    control_managed(&service_for(name)?, action)
+}
+
+/// start / stop / restart a server's OS service the way the person may: on Linux without root, through Kora's
+/// administrator service first, then systemctl directly. Used by `service_control` and by the restart after an update.
+pub fn control_managed(server: &crate::service::ManagedServer, action: crate::service::ControlAction) -> Result<()> {
     // Linux: the server's service is a system unit, which only root may start or stop (systemd answers a person
     // with "Interactive authentication required"). The administrator service does it for the person it was made for.
     let refused = if crate::service::Platform::current() == crate::service::Platform::Linux && !crate::elevate::is_elevated() {
@@ -390,7 +395,7 @@ pub fn service_control(name: &str, action: crate::service::ControlAction) -> Res
     } else {
         None
     };
-    control_directly(&server, action).map_err(|p| match &refused {
+    control_directly(server, action).map_err(|p| match &refused {
         Some(why) => p.and_say(&format!("Kora's administrator service did not do it either: {why}")),
         None if crate::service::Platform::current() == crate::service::Platform::Linux && !crate::elevate::is_elevated() => p.and_say(&format!(
             "Starting and stopping a background service needs administrator rights on Linux: install Kora's administrator service (`sudo kora service install`), or run `sudo systemctl {} {}`.",

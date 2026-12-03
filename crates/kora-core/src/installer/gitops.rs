@@ -373,8 +373,9 @@ impl ServiceHealth {
         if let Some(t) = &self.container {
             return crate::container::lifecycle::control(t, service::ControlAction::Restart, &crate::container::lifecycle::system()).map_err(|p| p.message);
         }
-        let rn = service::SystemRunner;
-        ServiceManager::new(service::Platform::current(), &rn).restart(&self.managed).map_err(|e| e.to_string())
+        // Not systemctl directly: the server's unit is a system unit, which a panel running as the person may not
+        // restart ("Interactive authentication required"). That failure rolled every update back.
+        super::host::control_managed(&self.managed, service::ControlAction::Restart).map_err(|p| p.message)
     }
 }
 

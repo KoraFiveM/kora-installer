@@ -1,3 +1,13 @@
+## Kora Installer v0.9.8
+
+Updates that restart the server work when the panel runs as your own account.
+
+### Fixed
+- **Updates that restart the server no longer roll back on Linux.** When an update needed a full restart, Kora asked systemd directly to restart the server's background service. The panel runs as your own account, so systemd refused ("Interactive authentication required") and every updated resource was rolled back. The restart now goes through Kora's administrator service, the same way the panel's Start, Stop and Restart buttons do.
+
+### Install and update
+Run `kora self-update`, then `kora panel restart` to load the new version of the background panel. Your servers keep working.
+
 ## Kora Installer v0.9.7
 
 New servers follow the latest changes, and switching an existing server to them works.
