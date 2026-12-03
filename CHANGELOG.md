@@ -5,6 +5,9 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Legacy manifests are patched without hand-written grants.** kora_lib now keeps the `add_filesystem_permission kora_lib write <resource>` lines it needs in a generated `grants.cfg` in its own folder, run by `exec resources/[kora]/kora_lib/grants.cfg` in `server.cfg`. After every update and every time resources are added, Kora adds that `exec` line above the `ensure` lines when it is missing (a line that is there, even commented out, is left alone) and grants every resource whose manifest mentions `ox_lib`, `@qb-core/`, `PolyZone`, `oxmysql` or `mysql-async`, so they are patched on their next start (`installer::grants`). Only names made of letters, digits, `_`, `-` and `.` are written.
+
 ## [0.9.8] - 2026-12-03
 
 Updates that restart the server work when the panel runs as your own account.

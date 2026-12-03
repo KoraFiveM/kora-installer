@@ -279,6 +279,7 @@ pub fn execute(cloner: &dyn Cloner, server: &mut ServerFile, plan: &AddPlan, say
         Ok(added) => out.ensured = added,
         Err(e) => out.notes.push(e.one_line()),
     }
+    out.notes.extend(crate::installer::grants::apply_notes(&server.dir, &server.resources));
     Ok(out)
 }
 
