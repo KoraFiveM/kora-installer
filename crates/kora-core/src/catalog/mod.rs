@@ -623,7 +623,8 @@ mod tests {
     fn embedded_snapshot_is_current_v3() {
         let c = Catalog::embedded().unwrap();
         assert_eq!(c.schema_version, 3);
-        assert!(c.resources.iter().any(|r| r.res_type == Some(ResType::Compat)));
+        // The recipe has no compat resources since the oxmysql/mysql-async placeholders were retired
+        // (kora_lib patches those includes); `type: compat` parsing is covered by the JSON catalog tests.
         assert!(c.resources.iter().any(|r| r.res_type == Some(ResType::Bridge) && r.group == Group::Bridges));
         assert_eq!(c.section(Section::Bridges, false).len(), 3);
     }

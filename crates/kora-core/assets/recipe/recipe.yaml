@@ -126,29 +126,6 @@ tasks:
   ref: main
   dest: ./resources/[kora]/kora_inventory
 
-# @kora section: Compatibility layers
-# @kora id: oxmysql
-# @kora kind: default
-# @kora group: compat
-# @kora dependsOn: [kora-sql]
-# @kora description: oxmysql placeholder that forwards to kora_sql. Never run real oxmysql alongside it.
-# @kora release: 2.7.3 v2.7.3 efc11a371abdfa869ebdd09a3a163464c96a16c7
-- action: download_github
-  src: https://github.com/KoraFiveM/oxmysql
-  ref: main
-  dest: ./resources/[compat]/oxmysql
-
-# @kora id: mysql-async
-# @kora kind: default
-# @kora group: compat
-# @kora dependsOn: [kora-sql]
-# @kora description: mysql-async placeholder that forwards to kora_sql. Never run real mysql-async alongside it.
-# @kora release: 3.3.2 v3.3.2 0de3c27ad5b5769f5f0a57651a20a693fc9ee70b
-- action: download_github
-  src: https://github.com/KoraFiveM/mysql-async
-  ref: main
-  dest: ./resources/[compat]/mysql-async
-
 # @kora section: Gameplay
 # @kora id: kora-drugs
 # @kora kind: default
@@ -868,7 +845,7 @@ tasks:
 # @kora id: community-bridge
 # @kora kind: optional
 # @kora group: bridges
-# @kora dependsOn: [kora-lib, oxmysql]
+# @kora dependsOn: [kora-lib, kora-sql]
 # @kora requires: third-party, may need its own setup
 # @kora description: Third-party universal bridge for frameworks, inventories, target and notification systems. Not supported by Kora. Also uncomment "ensure [bridges]" in server.cfg.
 # @kora release: 0.13.6 v0.13.6 8accf38f974067c89e20d1abe816c004ea826dda
@@ -891,7 +868,7 @@ tasks:
 # @kora id: newb-bridge
 # @kora kind: optional
 # @kora group: bridges
-# @kora dependsOn: [kora-lib, oxmysql]
+# @kora dependsOn: [kora-lib, kora-sql]
 # @kora requires: third-party, may need its own setup
 # @kora description: Third-party framework-agnostic bridge. Not supported by Kora. Also uncomment "ensure [bridges]" in server.cfg.
 # @kora release: 0.0.3 v0.0.3 e8a19f4f70c0b3869531dedee71bdb8acea502ee
