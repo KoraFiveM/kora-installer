@@ -1,3 +1,16 @@
+## Kora Installer v0.9.9
+
+Legacy resources that use oxmysql, mysql-async or ox_lib work without placeholder resources or hand-written grants.
+
+### Changed
+- **No more oxmysql and mysql-async placeholders.** New servers no longer get `[compat]/oxmysql` and `[compat]/mysql-async`. kora_lib now rewrites a resource's `@oxmysql/lib/MySQL.lua` and `@mysql-async/lib/MySQL.lua` includes and its `dependency 'oxmysql'` / `'mysql-async'` lines to kora_sql, and ox_inventory's oxmysql version check passes while kora_sql runs. Servers that already have the placeholders keep them (updates list them as no longer in the catalog). They are harmless, and you can delete them.
+
+### Added
+- **Legacy manifests are patched without hand-written grants.** kora_lib keeps the `add_filesystem_permission` lines it needs in a file it generates in its own folder (`grants.cfg`). After every update and whenever you add resources, Kora adds the `exec resources/[kora]/kora_lib/grants.cfg` line to `server.cfg` if it is missing, and grants every resource kora_lib will patch, so they are patched on their next start. A resource you copy in by hand is patched after one server restart, and the console says so.
+
+### Install and update
+Run `kora self-update`, then `kora panel restart` to load the new version of the background panel. Update your servers to get the new kora_lib and the `server.cfg` line.
+
 ## Kora Installer v0.9.8
 
 Updates that restart the server work when the panel runs as your own account.

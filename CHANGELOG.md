@@ -5,6 +5,10 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-03
+
+Legacy resources that use oxmysql, mysql-async or ox_lib work without placeholder resources or hand-written grants.
+
 ### Changed
 - **No more oxmysql and mysql-async placeholders.** The recipe (pinned to `29f2c917`) no longer installs or ensures `[compat]/oxmysql` and `[compat]/mysql-async`: kora_lib rewrites `@oxmysql`/`@mysql-async` `lib/MySQL.lua` includes and their `dependency` lines to kora_sql, and its `lib.checkDependency` treats `oxmysql` as kora_sql. Servers that already have them keep them (listed as no longer in the catalog); they are harmless and can be deleted. `community-bridge` and `newb-bridge` now depend on `kora-sql`.
 
