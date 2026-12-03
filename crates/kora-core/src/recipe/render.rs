@@ -60,36 +60,6 @@ pub fn enable_ensure_lines(cfg: &str, folders: &[String]) -> String {
     out
 }
 
-/// The resource a switched-off `add_filesystem_permission <writer> write <resource>` line grants to
-/// (`#add_filesystem_permission kora_lib write qbx_core` -> `qbx_core`).
-fn commented_grant(line: &str) -> Option<&str> {
-    let body = line.trim_start().strip_prefix('#')?.trim_start();
-    let mut w = body.split_whitespace();
-    if w.next()? != "add_filesystem_permission" {
-        return None;
-    }
-    let (_writer, access, resource) = (w.next()?, w.next()?, w.next()?);
-    (access == "write" && w.next().is_none()).then_some(resource)
-}
-
-/// `cfg` with each commented `add_filesystem_permission <writer> write <resource>` line for a resource in `installed`
-/// turned back into a live line. The recipe keeps these lines off for its optional resources; kora_lib needs the grant
-/// to patch their `@ox_lib`, `@qb-core` and `@PolyZone` includes.
-pub fn enable_grant_lines(cfg: &str, installed: &[String]) -> String {
-    let mut out = String::with_capacity(cfg.len());
-    for line in cfg.split_inclusive('\n') {
-        let body = line.trim_end_matches(['\r', '\n']);
-        match commented_grant(body) {
-            Some(res) if installed.iter().any(|i| i == res) => {
-                out.push_str(body.trim_start().strip_prefix('#').unwrap_or(body).trim_start());
-                out.push_str(&line[body.len()..]);
-            }
-            _ => out.push_str(line),
-        }
-    }
-    out
-}
-
 /// The recipe block of `id` with its comment markers removed from every line but the `# @kora` ones: the text
 /// txAdmin would deploy for it (the rule in txAdminRecipe/README.md). `None` when `recipe` has no block with that
 /// id. A block that is already live is returned unchanged. Blocks are separated by a blank line.
@@ -158,14 +128,6 @@ mod tests {
         let got = enable_ensure_lines(cfg, &["[bridges]".into(), "[creators]".into()]);
         assert_eq!(got, "ensure [kora]\nensure [bridges]\nensure [creators]\n# ensure spawnmanager\n# ensure [bridges] and prose\n# Uncomment ensure [bridges]\n");
         assert_eq!(enable_ensure_lines("# ensure [bridges]\r\n", &["[bridges]".into()]), "ensure [bridges]\r\n");
-    }
-
-    #[test]
-    fn enables_only_switched_off_grants_of_installed_resources() {
-        let cfg = "add_filesystem_permission kora_lib write kora_lib\n#add_filesystem_permission kora_lib write qbx_core\n# add_filesystem_permission kora_lib write community_bridge\n# Add a line for every extra resource\n#add_filesystem_permission kora_lib write other extra\n";
-        let got = enable_grant_lines(cfg, &["qbx_core".into(), "community_bridge".into(), "other".into()]);
-        assert_eq!(got, "add_filesystem_permission kora_lib write kora_lib\nadd_filesystem_permission kora_lib write qbx_core\nadd_filesystem_permission kora_lib write community_bridge\n# Add a line for every extra resource\n#add_filesystem_permission kora_lib write other extra\n");
-        assert_eq!(enable_grant_lines(cfg, &[]), cfg);
     }
 
     #[test]

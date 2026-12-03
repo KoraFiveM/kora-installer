@@ -11,7 +11,6 @@ fn cfg() -> ServerConfig {
         db: Some(DbConnection { user: "kora_ab12".into(), password: Secret::new("p@ss:w/rd\"?#"), host: "127.0.0.1".into(), port: 3306, database: "kora_ab12".into() }),
         master: Some(CfxIdentity { fivem_id: 1234567, username: "stick_alex".into() }),
         ensure: ["[compat]", "[kora]", "[kora]"].iter().map(|s| s.to_string()).collect(),
-        installed: vec!["kora_core".into()],
     }
 }
 
@@ -160,20 +159,12 @@ fn ensure_lines_come_from_the_recipe_and_switch_on_for_selected_folders() {
 }
 
 #[test]
-fn filesystem_grants_of_the_recipe_follow_the_installed_resources() {
-    let base = render(&cfg()).unwrap().server_cfg;
-    let grants = |s: &str| s.lines().filter(|l| l.starts_with("add_filesystem_permission")).map(String::from).collect::<Vec<_>>();
-    let live = grants(&base);
-    assert!(live.iter().all(|l| l.starts_with("add_filesystem_permission kora_lib write ")));
-    assert!(!live.iter().any(|l| l.ends_with(" qbx_core")), "off while qbx_core is not installed");
-    assert!(base.lines().any(|l| l.contains("add_filesystem_permission kora_lib write qbx_core") && l.starts_with('#')));
-    let mut c = cfg();
-    c.installed.push("qbx_core".into());
-    let with = render(&c).unwrap().server_cfg;
-    assert_eq!(grants(&with).len(), live.len() + 1);
-    assert!(with.lines().any(|l| l == "add_filesystem_permission kora_lib write qbx_core"));
-    let at = |n: &str| with.find(n).unwrap();
-    assert!(at("add_filesystem_permission kora_lib write qbx_core") < at("ensure [compat]"), "stays above the ensure lines");
+fn the_rendered_server_cfg_needs_no_filesystem_grants() {
+    // Legacy includes resolve through provide (kora_lib, kora_core, kora_sql): no manifest patcher, so no
+    // add_filesystem_permission lines and no kora_lib grants.cfg exec line.
+    let s = render(&cfg()).unwrap().server_cfg;
+    assert!(!s.lines().any(|l| l.trim_start().trim_start_matches('#').trim_start().starts_with("add_filesystem_permission")), "{s}");
+    assert!(!s.contains("grants.cfg"), "{s}");
 }
 
 #[test]

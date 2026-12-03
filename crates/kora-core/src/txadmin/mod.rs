@@ -125,9 +125,6 @@ pub struct ServerConfig {
     /// Folders to `ensure`, in load order. A commented `ensure` line of the recipe's `server.cfg` for one of them is
     /// switched on; the others are added after the recipe's lines.
     pub ensure: Vec<String>,
-    /// Folder names of the resources installed (`qbx_core`, not their `[group]` folders). A commented
-    /// `add_filesystem_permission` line of the recipe's `server.cfg` for one of them is switched on.
-    pub installed: Vec<String>,
 }
 
 /// The shape of a Cfx.re licence key: 8 to 64 letters, digits, `-` or `_`. The key store checks keys with
@@ -191,7 +188,7 @@ impl ServerConfig {
         if let Some(m) = &self.master {
             m.validate()?;
         }
-        for r in self.ensure.iter().chain(&self.installed) {
+        for r in &self.ensure {
             resource_name(r)?;
         }
         Ok(())
@@ -307,7 +304,6 @@ pub fn render_server_files(c: &ServerConfig, recipe: &RecipeFiles) -> Result<Ser
         server = set_game_build(&server, b).ok_or_else(|| render_err("server.cfg", "has no sv_enforceGameBuild line".into()))?;
     }
     let server = render::enable_ensure_lines(&server, &c.ensure);
-    let server = render::enable_grant_lines(&server, &c.installed);
     let server = crate::installer::layout::append_ensures(&server, &c.ensure).unwrap_or(server);
 
     let master = match &c.master {

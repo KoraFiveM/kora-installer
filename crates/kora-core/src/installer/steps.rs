@@ -120,31 +120,6 @@ impl Step for InstallStep {
 // helpers
 // ---------------------------------------------------------------------------------------------
 
-/// Folder names of the resources under `resources` (a folder with an fxmanifest.lua or __resource.lua), looking through
-/// `[group]` folders and any plain folder that is not itself a resource.
-fn installed_resource_names(resources: &Path) -> Vec<String> {
-    fn walk(dir: &Path, depth: u8, out: &mut Vec<String>) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
-        for e in rd.flatten() {
-            let (p, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
-            if !e.file_type().is_ok_and(|t| t.is_dir()) {
-                continue;
-            }
-            if p.join("fxmanifest.lua").is_file() || p.join("__resource.lua").is_file() {
-                if !out.contains(&name) {
-                    out.push(name);
-                }
-            } else if depth < 4 {
-                walk(&p, depth + 1, out);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(resources, 0, &mut out);
-    out.sort();
-    out
-}
-
 /// The recipe files of this install: the ones the catalog step loaded, or read again when this run resumed past it.
 fn recipe_files(ctx: &Ctx) -> Result<crate::recipe::files::RecipeFiles> {
     if let Some(f) = ctx.shared.lock().unwrap().recipe.clone() {
@@ -1305,7 +1280,6 @@ impl InstallStep {
             db: dbc,
             master: master.clone(),
             ensure,
-            installed: installed_resource_names(&req.dir.join("resources")),
         };
         ctx.update_created(|c| {
             for f in ["server.cfg", "permissions.cfg", "secrets.cfg", "txData", "secrets"] {
@@ -1899,26 +1873,6 @@ pub(crate) fn finish_rollback(ctx: &Ctx) -> Result<()> {
         let _ = std::fs::remove_dir(ctx.req.dir.join("txData"));
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod installed_names_tests {
-    use super::*;
-
-    #[test]
-    fn resource_folders_are_found_through_groups_and_not_inside_resources() {
-        let d = tempfile::tempdir().unwrap();
-        let r = d.path().join("resources");
-        for rel in ["[kora]/kora_lib", "[bridges]/[kora_bridge]/qbx_core", "[bridges]/loaf_lib", "[kora]/kora_lib/inner_not_a_resource"] {
-            std::fs::create_dir_all(r.join(rel)).unwrap();
-        }
-        for rel in ["[kora]/kora_lib", "[bridges]/[kora_bridge]/qbx_core", "[bridges]/loaf_lib"] {
-            std::fs::write(r.join(rel).join("fxmanifest.lua"), "x").unwrap();
-        }
-        std::fs::create_dir_all(r.join("[empty]/not_a_resource")).unwrap();
-        assert_eq!(installed_resource_names(&r), ["kora_lib", "loaf_lib", "qbx_core"]);
-        assert!(installed_resource_names(&d.path().join("missing")).is_empty());
-    }
 }
 
 #[cfg(test)]
