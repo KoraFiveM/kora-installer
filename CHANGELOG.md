@@ -6,7 +6,7 @@ versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
-- **The built-in recipe is pinned to `34976233`**, which restores the `all_vars` pass on `kora.sql` so `{{dbName}}` is expanded on hosts whose recipe runner leaves it literal in a template-mode `replace_string` (Apollo Panel failed with `ERROR 1044 ... to database '{{dbName}}'`). The installer fills `KORA_DATABASE_NAME` itself and is unaffected; this keeps the offline snapshot in step.
+- **The built-in recipe is pinned to `f643df0f`**, which fixes recipe installs on Apollo Panel. It restores the `all_vars` pass on `kora.sql` (Apollo left `{{dbName}}` literal and failed with `ERROR 1044 ... to database '{{dbName}}'`) and gives every `replace_string` task a single-string `file`, because Apollo read a `file` list as one literal path (`Failed to replace string in - ./kora.sql`). The installer fills `KORA_DATABASE_NAME` itself and is unaffected; this keeps the offline snapshot in step.
 
 ## [0.9.10] - 2026-12-03
 
