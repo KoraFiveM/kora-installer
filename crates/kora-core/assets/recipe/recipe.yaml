@@ -34,6 +34,13 @@ tasks:
   file: ./kora.sql
   search: KORA_DATABASE_NAME
   replace: '{{dbName}}'
+# Second pass: some hosts' recipe runners (e.g. Apollo Panel) do not expand
+# {{vars}} in a template-mode `replace`, leaving a literal `{{dbName}}` in the SQL.
+# all_vars expands it there and is a no-op on stock txAdmin. Do not remove.
+- action: replace_string
+  mode: all_vars
+  file:
+  - ./kora.sql
 - action: query_database
   file: ./kora.sql
 
