@@ -37,10 +37,11 @@ tasks:
 # Second pass: some hosts' recipe runners (e.g. Apollo Panel) do not expand
 # {{vars}} in a template-mode `replace`, leaving a literal `{{dbName}}` in the SQL.
 # all_vars expands it there and is a no-op on stock txAdmin. Do not remove.
+# `file` must be a plain string, one file per task: Apollo Panel does not accept
+# the array form and looks for a file literally named "- ./kora.sql".
 - action: replace_string
   mode: all_vars
-  file:
-  - ./kora.sql
+  file: ./kora.sql
 - action: query_database
   file: ./kora.sql
 
@@ -972,10 +973,12 @@ tasks:
 #   dest: ./resources/[kora]/kora_lib-playground
 
 # ---- finalise ----------------------------------------------------------------
+# One file per task (plain-string `file`): see the kora.sql note above.
 - action: replace_string
   mode: all_vars
-  file:
-  - ./server.cfg
-  - ./permissions.cfg
+  file: ./server.cfg
+- action: replace_string
+  mode: all_vars
+  file: ./permissions.cfg
 - action: remove_path
   path: ./tmp
