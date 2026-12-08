@@ -5,6 +5,9 @@ versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The built-in recipe is pinned to `34976233`**, which restores the `all_vars` pass on `kora.sql` so `{{dbName}}` is expanded on hosts whose recipe runner leaves it literal in a template-mode `replace_string` (Apollo Panel failed with `ERROR 1044 ... to database '{{dbName}}'`). The installer fills `KORA_DATABASE_NAME` itself and is unaffected; this keeps the offline snapshot in step.
+
 ## [0.9.10] - 2026-12-03
 
 Legacy resources keep their manifests: nothing is patched, and no write grants are needed.
