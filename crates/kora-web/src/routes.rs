@@ -196,15 +196,10 @@ pub fn handler(op: Op) -> MethodRouter<AppState> {
     }
 }
 
-/// `{s}` → `:s` (axum 0.7 path syntax).
+/// The route as axum mounts it. axum 0.8 uses the same `{s}` parameter syntax as the API spec, so it is
+/// unchanged; kept as one place to adapt if the syntax ever differs again.
 pub fn axum_path(p: &str) -> String {
-    p.split('/')
-        .map(|seg| match seg.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
-            Some(name) => format!(":{name}"),
-            None => seg.to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join("/")
+    p.to_string()
 }
 
 /// Every operation, mounted at its route (relative to `/api/v1`).
@@ -218,7 +213,7 @@ mod tests {
 
     #[test]
     fn paths_convert() {
-        assert_eq!(axum_path("/servers/{s}/logs/{file}"), "/servers/:s/logs/:file");
+        assert_eq!(axum_path("/servers/{s}/logs/{file}"), "/servers/{s}/logs/{file}");
         assert_eq!(axum_path("/meta"), "/meta");
     }
 

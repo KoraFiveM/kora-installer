@@ -249,11 +249,7 @@ mod tests {
         // And the chain verifies against the CA (webpki, as a client would).
         let mut roots = rustls::RootCertStore::empty();
         roots.add(certs::parse_chain(ca.cert_pem.as_bytes()).unwrap().remove(0)).unwrap();
-        let cfg = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+        let cfg = rustls::ClientConfig::builder_with_provider(crate::tls::ring_provider()).with_safe_default_protocol_versions().unwrap().with_root_certificates(roots).with_no_client_auth();
         let _ = cfg; // building it proves the CA is a valid trust anchor; the handshake test is in serve.rs
     }
 

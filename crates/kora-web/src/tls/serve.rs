@@ -192,13 +192,7 @@ mod tests {
         for c in certs::parse_chain(ca_pem.as_bytes()).unwrap() {
             roots.add(c).unwrap();
         }
-        Arc::new(
-            rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_safe_default_protocol_versions()
-                .unwrap()
-                .with_root_certificates(roots)
-                .with_no_client_auth(),
-        )
+        Arc::new(rustls::ClientConfig::builder_with_provider(crate::tls::ring_provider()).with_safe_default_protocol_versions().unwrap().with_root_certificates(roots).with_no_client_auth())
     }
 
     async fn get_plain(addr: SocketAddr, path: &str) -> String {

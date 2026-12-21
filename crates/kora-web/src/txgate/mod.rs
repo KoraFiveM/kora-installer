@@ -331,7 +331,7 @@ pub async fn txadmin_ticket(
     State(st): State<AppState>,
     Extension(caller): Extension<crate::remote::Caller>,
     Extension(transport): Extension<crate::tls::serve::Transport>,
-    peer: Option<axum::extract::ConnectInfo<SocketAddr>>,
+    peer: Option<axum::Extension<axum::extract::ConnectInfo<SocketAddr>>>,
     headers: HeaderMap,
     Path(s): Path<String>,
 ) -> Result<Json<kora_core::api::wire::TxAdminTicket>, ApiError> {
@@ -381,7 +381,7 @@ pub async fn txadmin_ticket(
     let username = blocking(move || Ok(saved_txadmin_username(&dir))).await.ok().flatten();
     // Through a trusted reverse proxy the address people open is the proxy's public one (its scheme, and the name or port the person
     // mapped to this server), not the panel's own address and the gateway port.
-    let proxied = peer.and_then(|p| st.remote.trusted_proxy().filter(|pc| matches!(pc.judge(p.0.ip(), &headers), crate::remote::proxy::Verdict::Trusted { .. })));
+    let proxied = peer.and_then(|p| st.remote.trusted_proxy().filter(|pc| matches!(pc.judge(p.0 .0.ip(), &headers), crate::remote::proxy::Verdict::Trusted { .. })));
     let origin = match &proxied {
         Some(pc) => pc.txadmin_origin(transport.secure, host_name(host), &kora_core::installer::slug(&e.name), port),
         None => format!("{}://{}:{port}", if transport.secure { "https" } else { "http" }, host_name(host)),

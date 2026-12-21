@@ -127,13 +127,13 @@ fn peer_allowed(st: &AppState, peer: Option<SocketAddr>, proxied: bool) -> Resul
     Ok(remote)
 }
 
-async fn handle(State(ctx): State<Ctx>, peer: Option<ConnectInfo<SocketAddr>>, req: Request) -> Response {
+async fn handle(State(ctx): State<Ctx>, peer: Option<axum::Extension<ConnectInfo<SocketAddr>>>, req: Request) -> Response {
     let st = &ctx.st;
     let h = req.headers();
     // A reverse proxy Kora was told to trust (its address AND the shared secret, exactly as for the panel itself): then the
     // visitor is the forwarded address, always a remote one, and the scheme is the forwarded one. Anywhere else forwarded
     // headers are refused, as ever.
-    let direct = peer.map(|p| p.0);
+    let direct = peer.map(|p| p.0 .0);
     let mut peer = direct;
     let mut secure = req.extensions().get::<crate::tls::serve::Transport>().is_some_and(|t| t.secure);
     let mut trusted = None;

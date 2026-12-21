@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::{Query, State};
-use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::sse::{Event, KeepAlive, KeepAliveStream, Sse};
 use axum::{Extension, Json};
 use kora_core::api::wire;
 use serde_json::{json, Value};
@@ -327,7 +327,7 @@ impl EventsHub {
     }
 }
 
-pub async fn events(State(st): State<AppState>, Extension(caller): Extension<Caller>) -> Result<Sse<Limited<ReceiverStream<Result<Event, Infallible>>>>, ApiError> {
+pub async fn events(State(st): State<AppState>, Extension(caller): Extension<Caller>) -> Result<Sse<KeepAliveStream<Limited<ReceiverStream<Result<Event, Infallible>>>>>, ApiError> {
     let permit = st.stream_permit(&caller)?;
     let (first, mut sub) = st.events.subscribe(st.backend.clone());
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(16);
