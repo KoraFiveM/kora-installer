@@ -47,6 +47,14 @@ use std::sync::{Arc, RwLock};
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
 
+/// The ring crypto provider every TLS config here uses. rustls 0.23.48 deprecated `ring::default_provider` to steer
+/// people to aws-lc-rs for post-quantum key exchange; Kora stays on ring on purpose (no C toolchain, see Cargo.toml),
+/// so the deprecation is acknowledged in this one place.
+#[allow(deprecated)]
+pub(crate) fn ring_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 pub use config::{TlsConfig, TlsMode};
 
 /// Where the certificate in use came from.
@@ -114,7 +122,7 @@ impl Default for TlsState {
 impl TlsState {
     pub fn new() -> Self {
         let resolver = Arc::new(Resolver { key: RwLock::new(None) });
-        let mut cfg = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        let mut cfg = rustls::ServerConfig::builder_with_provider(ring_provider())
             .with_safe_default_protocol_versions()
             .expect("ring supports the default protocol versions")
             .with_no_client_auth()

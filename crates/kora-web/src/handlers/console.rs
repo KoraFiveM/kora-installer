@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::sse::{Event, KeepAlive, KeepAliveStream, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use kora_core::api::Status;
@@ -79,7 +79,11 @@ impl Follower {
     }
 }
 
-pub async fn console_stream(State(st): State<AppState>, Extension(caller): Extension<Caller>, Path(s): Path<String>) -> Result<Sse<Limited<ReceiverStream<Result<Event, Infallible>>>>, ApiError> {
+pub async fn console_stream(
+    State(st): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    Path(s): Path<String>,
+) -> Result<Sse<KeepAliveStream<Limited<ReceiverStream<Result<Event, Infallible>>>>>, ApiError> {
     let permit = st.stream_permit(&caller)?;
     let e = blocking(move || st.entry(&s)).await?;
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(64);

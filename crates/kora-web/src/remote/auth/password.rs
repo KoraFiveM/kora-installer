@@ -5,7 +5,8 @@
 //! they can be raised later and old hashes still verify. 19 MiB, 2 passes, 1 lane is the OWASP minimum for
 //! argon2id; sign-in is rare, so the cost is not felt. No primitive is implemented here: hashing and
 //! the constant-time comparison are the `argon2` crate's (RustCrypto).
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::{Algorithm, Argon2, Params, Version};
 
 pub const MIN_LEN: usize = 12;
@@ -18,8 +19,7 @@ fn hasher() -> Argon2<'static> {
 pub fn hash(password: &str) -> Result<String, String> {
     let mut salt = [0u8; 16];
     getrandom::fill(&mut salt).map_err(|_| "the system random number generator is unavailable".to_string())?;
-    let salt = SaltString::encode_b64(&salt).map_err(|e| e.to_string())?;
-    hasher().hash_password(password.as_bytes(), &salt).map(|h| h.to_string()).map_err(|e| format!("could not hash the password ({e})"))
+    PasswordHasher::<PasswordHash>::hash_password_with_salt(&hasher(), password.as_bytes(), &salt).map(|h| h.to_string()).map_err(|e| format!("could not hash the password ({e})"))
 }
 
 /// Does `password` match the saved PHC `hash`? An unreadable hash never matches.
