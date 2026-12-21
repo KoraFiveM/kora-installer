@@ -1,0 +1,32 @@
+name: Mention Mustachedom on new issues and pull requests
+
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  mention:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mention Mustachedom
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "issues" ]]; then
+            item_type="issue"
+          else
+            item_type="pull request"
+          fi
+
+          issue_number="$(jq -r '.issue.number // .pull_request.number' "$GITHUB_EVENT_PATH")"
+
+          gh api \
+            --method POST \
+            "repos/$GITHUB_REPOSITORY/issues/$issue_number/comments" \
+            --field body="@Mustachedom A new $item_type was opened."
